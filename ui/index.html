@@ -38,9 +38,14 @@
     background: var(--in); border: 1px solid var(--bd); border-radius: 8px; }
   input:focus, select:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
   input[readonly] { background: var(--sf2); color: var(--mut); }
+  .fld { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--mut); min-width: 0; }  /* same title look as the form labels */
+  .file { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--sf2); min-width: 0; }
+  .file svg { flex: none; color: var(--mut); } .file > div { min-width: 0; }
+  .file b { display: block; font-size: 14px; color: var(--fg); overflow-wrap: anywhere; } .file span { display: block; margin-top: 2px; font-size: 12px; color: var(--mut); }
   label { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-size: 13px; color: var(--mut); min-width: 0; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
   .grid > .full, .grid > .grp { grid-column: 1 / -1; }
+  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }  /* three short fields in one row */
   .grp { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--bd); font-size: 13px; font-weight: 600; color: var(--fg); }
   .grp:first-child { margin: 0; padding: 0; border: 0; }
   .req { color: var(--neg); margin-left: 2px; }
@@ -75,8 +80,8 @@
   .actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 
   /* segmented control, switch, badges, messages */
-  .seg { display: flex; } .seg button { flex: 1; padding: 0; border-radius: 0; }
-  .seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+  .seg { display: flex; box-sizing: border-box; height: 44px; padding: 3px; gap: 3px; border: 1px solid var(--bd); border-radius: 8px; background: var(--in); }  /* an outlined track; the selected option is a filled pill inside it, so it reads smaller than the box */
+  .seg button { flex: 1; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 5px; background: transparent; }
   .seg button.on { background: var(--acc); border-color: var(--acc); color: #fff; }
   #side button.on[data-v="BUY"] { background: var(--pos); border-color: var(--pos); }
   #side button.on[data-v="SELL"] { background: var(--neg); border-color: var(--neg); }
@@ -160,7 +165,6 @@
   #statDot { width: 8px; height: 8px; border-radius: 50%; background: var(--mut); display: inline-block; flex: none; }
   #tokbox { display: grid; gap: 6px; font-size: 13px; color: var(--mut); }
   #tokbox .trow { display: flex; justify-content: space-between; gap: 8px; } #tokbox .trow b { font-weight: 600; color: var(--fg); }
-  #bal .renewBal { min-height: 0; height: auto; padding: 0; border: 0; background: none; color: var(--neg); font: inherit; font-weight: 700; }
   #tokbar { display: block; height: 6px; border-radius: 3px; background: var(--sf2); overflow: hidden; }
   #tokfill { display: block; height: 100%; width: 0; transition: width .5s; }
 
@@ -179,12 +183,12 @@
     content: "Nothing here today."; display: block; box-sizing: border-box; padding: 24px 16px; text-align: center; color: var(--mut); border: 1px dashed var(--bd); border-radius: var(--r); }
   /* every card reads the same way: row 1 = title (left) and time or state (right), both without a label;
      then the labelled fields; the card's button, if any, sits bottom right */
-  #alertsTbl td[data-label="Webhook"], #autoLog td[data-label="Info"], #positions td[data-label="Symbol"], #orders td[data-label="Symbol"], #hookTable td[data-label="Name"] { grid-column: 1 / 3; grid-row: 1; font-size: 16px; font-weight: 600; }
-  #alertsTbl td[data-label="Time"], #autoLog td[data-label="Time"], #orders td[data-label="Time"], #positions td[data-label="P&L %"], #hookTable td[data-label="Status"] { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; text-align: right; white-space: nowrap; }
-  #alertsTbl td[data-label="Webhook"]::before, #autoLog td[data-label="Info"]::before, #positions td[data-label="Symbol"]::before, #orders td[data-label="Symbol"]::before, #hookTable td[data-label="Name"]::before,
-  #alertsTbl td[data-label="Time"]::before, #autoLog td[data-label="Time"]::before, #orders td[data-label="Time"]::before, #positions td[data-label="P&L %"]::before, #hookTable td[data-label="Status"]::before,
+  #alertsTbl td[data-label="Webhook"], #positions td[data-label="Symbol"], #orders td[data-label="Symbol"], #hookTable td[data-label="Name"] { grid-column: 1 / 3; grid-row: 1; font-size: 16px; font-weight: 600; }
+  #alertsTbl td[data-label="Time"], #orders td[data-label="Time"], #positions td[data-label="P&L %"], #hookTable td[data-label="Status"] { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; text-align: right; white-space: nowrap; }
+  #alertsTbl td[data-label="Webhook"]::before, #positions td[data-label="Symbol"]::before, #orders td[data-label="Symbol"]::before, #hookTable td[data-label="Name"]::before,
+  #alertsTbl td[data-label="Time"]::before, #orders td[data-label="Time"]::before, #positions td[data-label="P&L %"]::before, #hookTable td[data-label="Status"]::before,
   td[data-label]:has(> button)::before { display: none; }
-  #alertsTbl td[data-label="Time"], #autoLog td[data-label="Time"], #orders td[data-label="Time"] { font-size: 13px; font-weight: 400; color: var(--mut); }
+  #alertsTbl td[data-label="Time"], #orders td[data-label="Time"] { font-size: 13px; font-weight: 400; color: var(--mut); }
   #positions td[data-label="P&L %"] { font-size: 16px; font-weight: 400; }
   #hookTable td[data-s="ok"] { background: var(--pos-bg) !important; color: var(--pos) !important; }
   #hookTable td[data-s="bad"] { background: var(--neg-bg) !important; color: var(--neg) !important; }
@@ -192,9 +196,8 @@
   #hookTable td[data-label="Status"] { padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--sf2); color: var(--mut); }
   td:has(> button) { grid-column: 3; justify-self: end; align-self: end; }
   #alertsTbl td[data-label="Symbols"] { grid-column: 1 / -1; grid-row: 2; }
-  #alertsTbl td[data-label="Scan"], #autoLog td[data-label="Scan"] { grid-column: 1 / 3; grid-row: 3; }
-  #alertsTbl td[data-label="JSON"], #autoLog td[data-label="Details"] { grid-row: 3; }
-  #autoLog td[data-label="Mode"] { text-transform: uppercase; } #autoLog td[data-label="Mode"]::before { text-transform: none; }
+  #alertsTbl td[data-label="Scan"] { grid-column: 1 / 3; grid-row: 3; }
+  #alertsTbl td[data-label="JSON"] { grid-row: 3; }
   #positions td[data-label="Symbol"], #orders td[data-label="Symbol"] { grid-column: 1; }  /* title left, Mode over the middle column, time / P&L % right: all on the top row */
   #positions td[data-label="Mode"], #orders td[data-label="Mode"] { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; font-size: 13px; font-weight: 600; }  /* lines up with the second column of fields below */
   #positions td[data-label="Symbol"] { align-self: center; }
@@ -255,12 +258,15 @@
   #jsonPre { flex: 1; min-height: 0; overflow: auto; font-size: 12px; }
   /* the JSON window: centred, a fixed height, the text scrolls inside it */
   #jsonModal { align-items: center; padding: 16px; box-sizing: border-box; }
+  #hookEdit { align-items: center; padding: 16px; box-sizing: border-box; }  /* a centred window, like the JSON and performance windows */
+  #hookEdit .sheet { max-height: 100%; border: 1px solid var(--bd); border-radius: 16px; }
   #jsonModal.small .sheet { height: auto; }
   #jsonPre[data-tone="ok"] { color: var(--pos); } #jsonPre[data-tone="bad"] { color: var(--neg); } #jsonPre[data-tone="neu"] { color: var(--warn); }  /* same colours as the symbol chips */
   #jsonModal.small #jsonPre { flex: none; font-size: 14px; word-break: normal; overflow-wrap: anywhere; }
   #jsonModal .sheet { height: min(480px, 80%); max-height: none; border: 1px solid var(--bd); border-radius: 16px; padding-bottom: 16px; overflow: hidden; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 6px; background: var(--sf2); border: 1px solid var(--bd); font-size: 13px; font-weight: 600; }
+  .bpick { min-height: 0; height: 30px; width: auto; max-width: 60%; padding: 0 8px; font-size: 13px; margin-left: auto; margin-right: 8px; }
   .chip[role="button"] { cursor: pointer; }
   @media (hover: hover) { .chip[role="button"]:hover { background: var(--bd); } }  /* mouse only, like the other hover styles */
   .chip[role="button"]:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
@@ -272,6 +278,10 @@
   .urlrow { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 12px; border-radius: 8px; background: var(--sf2); font-size: 12px; color: var(--mut); }
   .urlrow > span { flex: 1; min-width: 0; }
   .urlrow code { display: block; margin-top: 2px; color: var(--fg); font-size: 12px; }
+  #hookUrlRow { box-sizing: border-box; height: 66px; min-width: 0; flex: none; }  /* fixed size: the same before and after the URL exists */
+  #hookUrlRow code { box-sizing: border-box; height: 25px; padding-bottom: 9px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; text-overflow: clip; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
+  #hookUrlRow code.url { direction: rtl; text-align: left; }  /* scrolls sideways; an rtl box opens scrolled to the END, so the last part shows first and a swipe / wheel reveals the start */
+  #hookUrlRow code.url > span { direction: ltr; unicode-bidi: isolate; display: inline-block; }
   /* a log entry that just arrived: coloured outline that fades in and out once a second for 5 seconds (green done, red failed, yellow nothing to do) */
   @keyframes hl { 0%, 100% { outline-color: transparent; } 50% { outline-color: var(--hl); } }
   tr.hl { outline: 2px solid transparent; outline-offset: -1px; animation: hl 1s ease-in-out 5; }
@@ -280,6 +290,14 @@
   tr.o-bad { box-shadow: inset 4px 0 0 var(--neg); }
   tr.o-neu { box-shadow: inset 4px 0 0 var(--warn); }
   tr.hl-ok { --hl: var(--pos); } tr.hl-bad { --hl: var(--neg); } tr.hl-neu { --hl: var(--warn); }
+  /* logs: the stored records as they are, one JSON object per line */
+  .logbar { margin-bottom: 6px; }
+  .logtxt { font: 12px/1.55 ui-monospace, Menlo, monospace; }
+  .logline { display: block; padding: 5px 2px; overflow-wrap: anywhere; }
+  .logline .k { color: var(--jk); } .logline .s { color: var(--jstr); } .logline .n { color: var(--jn); } .logline .b { color: var(--jb); }
+  .logline.hl { outline: 2px solid transparent; outline-offset: -1px; animation: hl 1s ease-in-out 5; }
+  .logline.hl-ok { --hl: var(--pos); } .logline.hl-bad { --hl: var(--neg); } .logline.hl-neu { --hl: var(--warn); }
+  .logempty { padding: 24px 16px; text-align: center; color: var(--mut); border: 1px dashed var(--bd); border-radius: var(--r); }
   .perf { position: relative; }
   .perf .st { margin-bottom: 10px; font-size: 13px; color: var(--mut); } .perf .st b { color: var(--fg); }
   #perfModal { align-items: center; }
@@ -320,6 +338,9 @@
     html { height: 100%; overflow: hidden; background: #3a3a3a; }  /* dark grey around the phone frame, in both themes */
     body { width: 390px; height: min(844px, calc(100vh - 24px)); min-height: 0; margin: 12px auto; overflow-y: auto; box-sizing: border-box; border: 1px solid var(--bd); border-radius: 16px; scrollbar-width: none; }
     body::-webkit-scrollbar { display: none; }  /* phones don't show one either */
+    body:has(#mainView[data-p="logs"]) { scrollbar-width: thin; scrollbar-color: var(--mut) transparent; }  /* the Logs page is long: show the scrollbar there */
+    body:has(#mainView[data-p="logs"])::-webkit-scrollbar { display: block; width: 8px; }
+    body:has(#mainView[data-p="logs"])::-webkit-scrollbar-thumb { background: var(--mut); border-radius: 4px; }
     #app, #login, #lockPage, #deleted { min-height: 100%; }
     body:has(.ovl:not(.hidden):not(#modal)) { overflow-y: hidden; }
     .ovl { box-sizing: border-box; padding: 12px 0 calc(100vh - 12px - min(844px, 100vh - 24px)); }
@@ -408,46 +429,52 @@
 
   <section data-pg="logs">
     <h2><span class="ttl">Logs</span> <span id="daySlot_logs"></span> <button id="rl" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2>
-    <table id="autoLog"></table>
+    <div class="logbar"><input id="logSearch" type="search" placeholder="Search logs" aria-label="Search logs" autocomplete="off"></div>
+    <div class="hint" id="logCount"></div>
+    <div id="autoLog" class="logtxt"></div>
   </section>
 
-  <section data-pg="positions"><h2><span class="ttl">Positions</span> <button id="rp" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2><table id="positions"></table><div class="msg" id="positionsMsg"></div></section>
-  <section data-pg="orders"><h2><span class="ttl">Orders</span> <button id="ro" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2><table id="orders"></table><div class="msg" id="ordersMsg"></div></section>
+  <section data-pg="positions"><h2><span class="ttl">Positions</span> <select id="posBroker" class="bpick hidden" aria-label="Broker"></select> <button id="rp" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2><table id="positions"></table><div class="msg" id="positionsMsg"></div></section>
+  <section data-pg="orders"><h2><span class="ttl">Orders</span> <select id="ordBroker" class="bpick hidden" aria-label="Broker"></select> <button id="ro" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2><table id="orders"></table><div class="msg" id="ordersMsg"></div></section>
   <section data-pg="hooks">
     <h2 class="hd"><span class="ttl">Webhooks</span> <span class="hbtns"><button id="rh" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button> <button id="hookDefaults" class="plus" title="Defaults for new webhooks" aria-label="Defaults for new webhooks"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--sf2)"/><circle cx="15" cy="12" r="2" fill="var(--sf2)"/><circle cx="8" cy="18" r="2" fill="var(--sf2)"/></svg></button> <button id="hookNew" class="plus primary" title="New webhook" aria-label="New webhook"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></span></h2>
     <table id="hookTable"></table>
     <div class="msg" id="hookMsg"></div>
     <div id="hookEdit" class="ovl hidden"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="hookTitle">
     <h2 id="hookTitle"></h2>
-    <div id="hookUrlRow" class="urlrow"><span>Webhook URL (keep secret)<code id="hook"></code></span> <button class="copy" data-src="hook" title="Copy" aria-label="Copy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
     <div class="grid">
       <div class="grp">Basics</div>
       <label class="full"><span>Name<span class="req">*</span></span> <input id="a_name" autocomplete="off"></label>
+      <label class="full"><span>Broker<span class="req">*</span></span> <select id="a_broker"></select></label>
+      <div class="full row3">
       <label><span>Automation<span class="req">*</span></span> <select id="a_enabled"><option value="false">Off</option><option value="true">On</option></select></label>
-      <label><span>Side<span class="req">*</span></span> <select id="a_side"><option>BUY</option><option>SELL</option></select></label>
-      <label class="full"><span>Mode<span class="req">*</span></span> <select id="a_mode"><option value="dry">PAPER (simulated orders)</option><option value="live">LIVE (real orders)</option></select></label>
+      <label><span>Mode<span class="req">*</span></span> <select id="a_mode"><option value="dry">PAPER</option><option value="live">LIVE</option></select></label>
+      <label><span>Instrument<span class="req">*</span></span> <select id="a_instrument"><option value="equity">EQ</option><option value="nifty_option">FnO</option></select></label>
+      </div>
       <label><span>Product<span class="req">*</span></span> <select id="a_product"><option>INTRADAY</option><option>CNC</option><option>MARGIN</option><option>MTF</option></select></label>
-      <label id="lbl_limit_buffer"><span>Limit buffer %<span class="req">*</span></span> <input id="a_limit_buffer" inputmode="decimal" placeholder="0.3"></label>
-      <label class="full"><span>Order method<span class="req">*</span></span> <select id="a_order_method"><option value="market">Market (cancel at timeout, no retry)</option><option value="market_resend">Market + cancel &amp; retry (up to 5 times)</option><option value="limit">Limit with buffer (one attempt, cancel at timeout)</option></select></label>
+      <label><span>Side<span class="req">*</span></span> <select id="a_side"><option value="BUY">BUY</option><option value="SELL">SELL</option></select></label>
       <div class="grp">Sizing</div>
-      <label><span>Stocks per alert<span class="req">*</span></span> <input id="a_stocks_per_alert" inputmode="numeric"></label>
-      <label><span>Max open positions<span class="req">*</span></span> <input id="a_max_positions" inputmode="numeric"></label>
-      <label><span>Max trades / day<span class="req">*</span></span> <input id="a_max_daily_trades" inputmode="numeric"></label>
-      <label>Max qty / order (optional) <input id="a_max_qty" inputmode="numeric"></label>
-      <label><span>Capital / stock (₹)<span class="req">*</span></span> <input id="a_capital_per_stock" inputmode="decimal"></label>
-      <label><span>Max capital / day (₹)<span class="req">*</span></span> <input id="a_max_daily_capital" inputmode="decimal"></label>
+      <label id="lbl_lots"><span>Lots (optional)</span> <input id="a_lots" inputmode="numeric" placeholder="auto"></label>
+      <label id="lbl_capstock"><span><span id="capLbl">Capital / stock (₹)</span><span class="req">*</span></span> <input id="a_capital_per_stock" inputmode="decimal"></label>
+      <label id="lbl_strike"><span>Strike steps from ATM<span class="req">*</span></span> <input id="a_strike_offset" inputmode="numeric" placeholder="0"></label>
+      <label id="lbl_maxqty">Max qty / order (optional) <input id="a_max_qty" inputmode="numeric"></label>
       <div class="grp">Risk</div>
       <label><span>TP % (0 = none)<span class="req">*</span></span> <input id="a_tp_pct" inputmode="decimal"></label>
       <label><span>SL % (0 = none)<span class="req">*</span></span> <input id="a_sl_pct" inputmode="decimal"></label>
+      <div class="grp">Limits</div>
+      <label id="lbl_spa"><span>Stocks per alert<span class="req">*</span></span> <input id="a_stocks_per_alert" inputmode="numeric"></label>
+      <label><span>Max open positions<span class="req">*</span></span> <input id="a_max_positions" inputmode="numeric"></label>
+      <label><span>Max trades / day<span class="req">*</span></span> <input id="a_max_daily_trades" inputmode="numeric"></label>
+      <label><span>Max capital / day (₹)<span class="req">*</span></span> <input id="a_max_daily_capital" inputmode="decimal"></label>
       <label><span>Max daily loss (₹)<span class="req">*</span></span> <input id="a_max_daily_loss" inputmode="decimal"></label>
       <label><span>Cooldown / symbol (min)<span class="req">*</span></span> <input id="a_cooldown_minutes" inputmode="numeric"></label>
       <div class="grp">Timing (IST)</div>
       <label><span>Window start<span class="req">*</span></span> <input id="a_window_start" placeholder="09:20"></label>
       <label><span>Window end<span class="req">*</span></span> <input id="a_window_end" placeholder="15:10"></label>
       <label><span>Exit time<span class="req">*</span></span> <input id="a_exit_time" placeholder="15:15"></label>
-      <label id="lbl_exit_timeout"><span>Timeout (sec<span id="req_timeout" class="req">*</span><span id="opt_timeout">, optional</span>) </span><input id="a_exit_timeout" inputmode="numeric" placeholder="60"></label>
+      <label id="lbl_exit_timeout"><span>Timeout (sec)<span class="req">*</span></span> <input id="a_exit_timeout" inputmode="numeric" placeholder="60"></label>
     </div>
-    <p class="hint">LIVE also needs the master Trading switch in Settings set to Enabled. At the exit time the automation cancels its leftover TP/SL orders and squares off the positions it opened (entries stop at that time; it works even if automation is switched off). Today: <span id="a_today"></span></p>
+    <div id="hookUrlRow" class="urlrow"><span>Webhook URL (keep secret)<code id="hook"></code></span> <button class="copy" data-src="hook" title="Copy" aria-label="Copy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></div>
     <div class="msg" id="autoMsg"></div>
     <div class="actions"><button id="hookClose">Close</button> <button id="saveAuto" class="primary">Save</button></div>
     </div></div>
@@ -456,7 +483,14 @@
   <section data-pg="place">
     <h2><span class="ttl">Place order</span></h2>
     <div class="card grid">
-      <label class="full" style="position:relative"><span>Symbol<span class="req">*</span></span> <input id="sym" autocomplete="off" placeholder="Search, type 2+ letters"><div id="results" class="hidden"></div><span class="hint" id="scripInfo"></span></label>
+      <div class="full fld" id="scripFile" title="The instrument list the symbol search uses">  <!-- the scrip master shown as a titled file: first in the box -->
+        <span>Scrip master</span>
+        <div class="file">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+          <div><b id="scripName">-</b><span id="scripMeta"></span></div>
+        </div>
+      </div>
+      <label class="full" style="position:relative"><span>Symbol<span class="req">*</span></span> <input id="sym" autocomplete="off" placeholder="Search, type 2+ letters"><div id="results" class="hidden"></div></label>
       <label class="full">Selected <input id="selected" readonly placeholder="Nothing selected"></label>
       <label><span>Side<span class="req">*</span></span> <div class="seg" id="side"><button data-v="BUY" class="on">BUY</button><button data-v="SELL">SELL</button></div></label>
       <label><span>Order type<span class="req">*</span></span> <div class="seg" id="otype"><button data-v="MARKET" class="on">MARKET</button><button data-v="LIMIT">LIMIT</button></div></label>
@@ -594,7 +628,7 @@
 const $ = id => document.getElementById(id);
 let sel = null, side = "BUY", otype = "MARKET", tpslUnit = "PCT";
 
-let activeBroker = "", bm = "";  // bm: the broker whose details window is open
+let activeBroker = "", bm = "", addedBrokers = [], viewBroker = "";  // addedBrokers: [{name, label}]; viewBroker: the broker the Positions / Orders pages show ("" = the active one)  // bm: the broker whose details window is open
 async function api(path, body, broker = bm || activeBroker) {  // credential calls are about one specific broker
   if (/^(auth|broker-config|instruments)/.test(path) && broker) {
     if (body === undefined) path += (path.includes("?") ? "&" : "?") + "broker=" + encodeURIComponent(broker);
@@ -816,8 +850,7 @@ async function loadFunds() { if (!hasBrokers) { $("bal").textContent = "-"; retu
   const r = await api("funds"); setConn(r); const b = $("bal");
   if (r.ok) return b.textContent = "₹" + r.data.available;
   if (!r.data.token_invalid) return b.textContent = "unavailable";
-  const x = document.createElement("button"); x.type = "button"; x.className = "renewBal"; x.textContent = "Renew token";
-  x.onclick = () => startLogin(activeBroker, null); b.replaceChildren(x); }
+  b.textContent = "-"; }  // token expired: just "-" like the other cards (the Renew token button is on the Home page header)
 async function loadLimits() { const r = await api("limits"); if (!r.ok) return;
   $("maxCap").value = r.data.max_capital; $("enabled").value = String(r.data.trading_enabled);
   markSaved($("saveLimits")); }
@@ -825,7 +858,7 @@ $("saveLimits").onclick = async () => {
   const r = await api("limits", {max_capital: $("maxCap").value, trading_enabled: $("enabled").value === "true"});
   done($("saveLimits"), r, $("limMsg")); loadLimits(); };
 function shown(el, r) {  // a failed broker call is shown on its page, not left as an empty table
-  setConn(r); el.textContent = ""; el.className = "msg";
+  if (!viewBroker || viewBroker === activeBroker) setConn(r);  // the connection light is about the active broker el.textContent = ""; el.className = "msg";
   if (!r.ok || !Array.isArray(r.data)) { el.className = "msg err"; el.textContent = (r.data && r.data.error) || "Broker data unavailable"; return false; }
   return true; }
 function pnlCell(pct, p) { const d = document.createElement("span"); d.style.cssText = "display:contents"; d.append(pct); const b = exitBtn(p); if (b) d.append(b); return d; }
@@ -834,11 +867,24 @@ function exitBtn(p) { if (!p.net_qty) return "";
   b.innerHTML = '<svg width="16" height="16" viewBox="4 4 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   b.onclick = async () => { const paper = p.mode === "paper";
     if (!confirm(`Exit ${p.symbol} (${paper ? "paper" : "LIVE"}, qty ${Math.abs(p.net_qty)}) at market?`)) return;
-    b.disabled = true; const c = await api("position/exit", paper ? {mode: "paper", id: p.id} : {mode: "live", symbol: p.symbol, product: p.product});
+    b.disabled = true; const c = await api("position/exit", paper ? {mode: "paper", id: p.id} : {mode: "live", symbol: p.symbol, product: p.product, broker: viewBroker});
     msg($("positionsMsg"), JSON.stringify(c.data), c.ok); loadPositions(); };
   return b; }
 function modeTag(x) { const s = document.createElement("span"); const paper = x.mode === "paper"; s.textContent = paper ? "Paper" : "Live"; if (paper) s.style.color = "var(--warn)"; return s; }
-async function loadPositions() { const r = await api("positions"); const t = $("positions"); t.textContent = "";
+const bq = () => viewBroker ? "?broker=" + encodeURIComponent(viewBroker) : "";
+function paintBrokerPickers() {  // a Positions / Orders page switch between listed brokers (hidden while there is only one)
+  for (const id of ["posBroker", "ordBroker"]) { const sel = $(id); sel.textContent = ""; sel.classList.toggle("hidden", addedBrokers.length < 2);
+    for (const b of addedBrokers) { const o = document.createElement("option"); o.value = b.name; o.textContent = b.label + (b.name === activeBroker ? " (active)" : ""); sel.append(o); }
+    sel.value = viewBroker || activeBroker; sel.onchange = () => { viewBroker = sel.value === activeBroker ? "" : sel.value; paintBrokerPickers(); loadPositions(); loadOrders(); }; } }
+function fillHookBrokers(keep) {  // the webhook window's Broker choice: "" = whichever broker is active
+  const sel = $("a_broker"); let cur = keep !== undefined ? keep : sel.value; sel.textContent = "";
+  if (cur === activeBroker) cur = "";  // bound to the active broker by name = the same as following it
+  const act = addedBrokers.find(b => b.name === activeBroker) || {label: activeBroker};
+  const d = document.createElement("option"); d.value = ""; d.textContent = act.label ? act.label : "Active broker"; sel.append(d);  // blank = follow whichever broker is active
+  for (const b of addedBrokers) if (b.name !== activeBroker) { const o = document.createElement("option"); o.value = b.name; o.textContent = b.label; sel.append(o); }
+  if (cur && !addedBrokers.some(b => b.name === cur)) { const o = document.createElement("option"); o.value = cur; o.textContent = cur + " (not listed)"; sel.append(o); }
+  sel.value = cur; }
+async function loadPositions() { const r = await api("positions" + bq()); const t = $("positions"); t.textContent = "";
   if (!shown($("positionsMsg"), r)) return;
   t.append(row(["Symbol", "Mode", "Product", "Net qty", "Buy avg", "Sell avg", "Realized", "Unrealized", "P&L %"], "th"));
   for (const p of r.data) {  // % = total P&L over the capital traded (the larger of bought / sold value)
@@ -847,27 +893,32 @@ async function loadPositions() { const r = await api("positions"); const t = $("
     const tr = row([p.symbol, modeTag(p), p.product, p.net_qty, p.buy_avg, p.sell_avg, p.realized_pnl, p.unrealized_pnl, pnlCell(pct, p)]);
     for (const i of [6, 7]) { const v = i === 6 ? p.realized_pnl : p.unrealized_pnl; tr.children[i].style.color = v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : ""; }  // Realized and Unrealized: green profit, red loss
     t.append(tr); } }
-async function loadOrders() { const r = await api("orders"); const t = $("orders"); t.textContent = "";
+async function loadOrders() { const r = await api("orders" + bq()); const t = $("orders"); t.textContent = "";
   if (!shown($("ordersMsg"), r)) return;
   t.append(row(["Time", "Symbol", "Mode", "Side", "Type", "Qty", "Price", "Status", ""], "th"));
   for (const o of r.data) {
     const open = o.mode !== "paper" && ["PENDING", "PARTIAL"].includes(o.status);
     const b = document.createElement("button"); b.textContent = "cancel";
-    b.onclick = async () => { const c = await api("cancel", {order_id: o.order_id}); msg($("ordersMsg"), JSON.stringify(c.data), c.ok); loadOrders(); };
+    b.onclick = async () => { const c = await api("cancel", {order_id: o.order_id, broker: viewBroker}); msg($("ordersMsg"), JSON.stringify(c.data), c.ok); loadOrders(); };
     t.append(row([(o.time || "").slice(11), o.symbol, modeTag(o), o.side, o.order_type, o.qty, o.price, o.status + (o.message ? " - " + o.message : ""), open ? b : ""])); } }
 $("rp").onclick = loadPositions; $("ro").onclick = loadOrders;
 $("rh").onclick = () => { loadBrokerTok(); loadAuto(); };  // webhooks and the login state their status depends on
 $("rs").onclick = () => { loadBrokerTok(); loadFunds(); loadToday(); };
 
 
-const AUTO_NUM = ["stocks_per_alert","max_positions","max_daily_trades","capital_per_stock","max_daily_capital","max_qty","exit_timeout","limit_buffer","tp_pct","sl_pct","max_daily_loss","cooldown_minutes"];
-function syncMethod() {  // show only the fields the chosen order method uses
-  const m = $("a_order_method").value;
-  $("lbl_limit_buffer").classList.toggle("hidden", m !== "limit");
-  $("req_timeout").classList.toggle("hidden", m !== "market_resend");
-  $("opt_timeout").classList.toggle("hidden", m === "market_resend"); }
-$("a_order_method").onchange = syncMethod;
-const AUTO_TXT = ["mode","side","product","order_method","window_start","window_end","exit_time"];
+const AUTO_NUM = ["stocks_per_alert","max_positions","max_daily_trades","capital_per_stock","max_daily_capital","max_qty","exit_timeout","tp_pct","sl_pct","max_daily_loss","cooldown_minutes","lots","strike_offset"];
+function syncMethod() {  // show only the fields the chosen instrument uses
+  const opt = $("a_instrument").value === "nifty_option";
+  for (const id of ["lbl_lots", "lbl_strike"]) $(id).classList.toggle("hidden", !opt);
+  for (const id of ["lbl_spa", "lbl_maxqty"]) $(id).classList.toggle("hidden", opt);  // one option per alert, sized in lots
+  $("capLbl").textContent = opt ? "Max capital / order (₹)" : "Capital / stock (₹)";
+  const side = $("a_side"); side.options[0].textContent = opt ? "CALL" : "BUY"; side.options[1].textContent = opt ? "PUT" : "SELL";  // the values stay BUY / SELL
+  const prod = $("a_product");
+  for (const o of prod.options) { const off = opt && (o.value === "CNC" || o.value === "MTF"); o.hidden = off; o.disabled = off; }  // options: intraday or margin (NRML) only
+  if (opt && (prod.value === "CNC" || prod.value === "MTF")) prod.value = "INTRADAY";
+}
+$("a_instrument").onchange = syncMethod;
+const AUTO_TXT = ["broker","instrument","mode","side","product","window_start","window_end","exit_time"];
 let hooks = [], hookId = null;
 const CHART_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 6"/><polyline points="15 6 21 6 21 12"/></svg>';
 const PENCIL_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -911,12 +962,15 @@ function drawPerf(card, trades, total) {  // cumulative realised P&L, one step a
   svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = () => { dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
   card.append(svg, tip); }
 function istHM() { return new Date().toLocaleTimeString("en-GB", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false}); }  // the rules' times are IST
+const brokerLabel = n => !n ? ((addedBrokers.find(b => b.name === activeBroker) || {label: activeBroker}).label || "-") : (addedBrokers.find(b => b.name === n) || {label: n + " (not listed)"}).label;
 function hookStatus(h) {  // is this webhook actually running right now, and if not, why: {text, s} (s: ok / warn / bad / off)
   const r = h.rules, t = h.today, now = istHM();
   if (!r.enabled) return {text: "Off", s: "off"};
   if (r.mode === "live" && $("enabled").value !== "true") return {text: "Trading off", s: "warn"};
-  if (brokerDown) return {text: "No connection", s: "warn"};
-  if (tokExpired || (tokLoaded && !tokValid)) return {text: "Token expired", s: "bad"};
+  const own = !r.broker || r.broker === activeBroker;  // the connection / token lights below are about the active broker only
+  if (r.broker && !addedBrokers.some(b => b.name === r.broker)) return {text: "Broker removed", s: "bad"};
+  if (own && brokerDown) return {text: "No connection", s: "warn"};
+  if (own && (tokExpired || (tokLoaded && !tokValid))) return {text: "Token expired", s: "bad"};
   if (now < r.window_start) return {text: "Starts " + r.window_start, s: "off"};
   if (r.exit_time && now >= r.exit_time) return {text: "Done for today", s: "off"};
   if (now > r.window_end) return {text: "Window closed", s: "off"};
@@ -924,14 +978,14 @@ function hookStatus(h) {  // is this webhook actually running right now, and if 
   if (t.capital + r.capital_per_stock > (t.max_capital ?? r.max_daily_capital)) return {text: "Capital limit", s: "warn"};
   return {text: "Running", s: "ok"}; }
 setInterval(() => { if (!document.hidden && $("mainView").dataset.p === "hooks" && $("accountView").classList.contains("hidden") && !document.querySelector(".ovl:not(.hidden):not(#modal)")) renderHooks(); }, 30000);  // statuses follow the clock (no network: the rules are already loaded)
-const RESET_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>';
+const RESET_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>';  // two arrows going round a circle (an arrowhead at each end): reset today's limits
 async function toggleHook(h) { const r = await api("webhooks/" + h.id + "/toggle", {enabled: !h.rules.enabled});
   if (!r.ok) return msg($("hookMsg"), r.data.error || "failed", false); loadAuto(); }
 async function resetHook(h) { if (!confirm(`Reset today's limits for "${h.name}"?\nTrades and capital used go back to 0 and today's +/- limit changes are dropped. Open positions are not touched.`)) return;
   const r = await api("webhooks/" + h.id + "/reset", {}); if (!r.ok) return msg($("hookMsg"), r.data.error || "failed", false); loadAuto(); }
 function renderHooks() { const t = $("hookTable"); t.textContent = "";
   if (!hooks.length) { t.textContent = "No webhooks yet. Use + to add one."; return; }
-  t.append(row(["Name", "Status", "Mode", "Side", "Trades", "Value (₹)", ""], "th"));
+  t.append(row(["Name", "Status", "Mode", "Side", "Broker", "Trades", "Value (₹)", ""], "th"));
   for (const h of hooks) {
     const u = document.createElement("span"); u.hidden = true; u.id = "hu_" + h.id; u.textContent = h.url;
     const cp = document.createElement("button"); cp.className = "copy ibtn"; cp.dataset.src = u.id; cp.title = "Copy webhook URL"; cp.setAttribute("aria-label", "Copy webhook URL"); cp.innerHTML = COPY_SVG;
@@ -939,14 +993,16 @@ function renderHooks() { const t = $("hookTable"); t.textContent = "";
     const sw = document.createElement("button"); sw.className = "sw"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(h.rules.enabled));
     sw.title = h.rules.enabled ? "Turn off" : "Turn on"; sw.setAttribute("aria-label", sw.title + " " + h.name); sw.onclick = () => toggleHook(h);
     acts.append(u, cp, iconBtn(RESET_SVG, "Reset today's limits", "", () => resetHook(h)), iconBtn(CHART_SVG, "Performance", "", () => openPerf(h)), iconBtn(PENCIL_SVG, "Edit", "", () => editHook(h.id)), iconBtn(TRASH_SVG, "Delete", "del", () => delHook(h.id)));
-    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", h.rules.side, String(h.today.trades), String(h.today.capital), acts]);
+    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", h.rules.instrument === "nifty_option" ? (h.rules.side === "BUY" ? "NIFTY CALL" : "NIFTY PUT") : h.rules.side, brokerLabel(h.rules.broker), String(h.today.trades), String(h.today.capital), acts]);
     tr.append(sw);  // sits in the card's top-right corner (see CSS)
     tr.children[1].dataset.s = hs.s; tr.children[1].title = "Webhook status";
     if (h.id === hookId) tr.classList.add("sel"); t.append(tr); } }
 async function loadScripInfo() {  // which broker's scrip master the symbol search is using
   const r = await api("instruments", undefined, activeBroker); if (!r.ok) return;
   const n = statName || activeBroker, d = r.data;
-  $("scripInfo").textContent = !hasBrokers ? "No broker added" : d.count ? `Scrip master: ${n}, ${d.count.toLocaleString()} instruments, downloaded ${new Date(d.updated * 1000).toLocaleDateString()}` : `Scrip master: ${n}, not downloaded yet (Brokers > ${n} > Instrument list)`; }
+  const mb = d.size ? (d.size / 1048576 >= 1 ? (d.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.size / 1024)) + " KB") : "";
+  $("scripName").textContent = !hasBrokers ? "No broker added" : d.file || "Instrument list";
+  $("scripMeta").textContent = !hasBrokers ? "" : d.count ? [n, d.count.toLocaleString() + " instruments", mb, new Date(d.updated * 1000).toLocaleDateString()].filter(Boolean).join(" · ") : n + " · not downloaded yet"; }
 async function loadInstruments() { const r = await api("instruments"); if (!r.ok) return; const d = r.data;
   $("instInfo").textContent = d.count ? `${d.count} instruments, downloaded ${new Date(d.updated * 1000).toLocaleString()}` : "not downloaded yet";
   $("instBtn").textContent = d.count ? "Download latest" : "Download"; $("instBtn").disabled = !d.can_download;
@@ -957,17 +1013,21 @@ $("instBtn").onclick = async () => {
   const r = await api("instruments/refresh", {});
   if (r.ok) $("instMsg").textContent = ""; else msg($("instMsg"), r.data.error || "failed", false);
   loadInstruments(); loadScripInfo(); };
+function showHookUrl(url) {  // the URL box is always there; before the first Save it says so, and has nothing to copy
+  const c = $("hook"); c.classList.toggle("url", !!url); c.textContent = "";
+  if (url) { const sp = document.createElement("span"); sp.textContent = url; c.append(sp); } else c.textContent = "Save to generate the webhook URL";  // c.textContent stays the full URL for the Copy button
+  $("hookUrlRow").querySelector(".copy").style.visibility = url ? "" : "hidden"; }  // hidden, but its space stays, so nothing shifts
 function setDefaultsMode(on) { for (const id of ["hookUrlRow"]) $(id).classList.toggle("hidden", on);
   for (const id of ["a_name", "a_enabled"]) $(id).closest("label").classList.toggle("hidden", on); }
-$("hookDefaults").onclick = async () => { const r = await api("webhooks/defaults"); if (!r.ok) return;
+$("hookDefaults").onclick = async () => { const r = await api("webhooks/defaults"); if (!r.ok) return; fillHookBrokers("");
   hookId = "__defaults__"; setDefaultsMode(true); $("hookTitle").textContent = "Defaults for new webhooks";
-  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout") && !r.data[k] ? "" : r.data[k];
-  syncMethod(); $("a_today").textContent = "-"; markSaved($("saveAuto")); $("autoMsg").textContent = ""; $("hookEdit").classList.remove("hidden"); };
-function editHook(id) { hookId = id; setDefaultsMode(false); const h = hooks.find(x => x.id === id); if (!h) return;
-  $("hookTitle").textContent = "Edit: " + h.name; $("hook").textContent = h.url; $("a_name").value = h.name; $("a_enabled").value = String(h.rules.enabled);
-  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout") && !h.rules[k] ? "" : h.rules[k];
+  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout" || k === "lots") && !r.data[k] ? "" : r.data[k];
+  syncMethod(); markSaved($("saveAuto")); $("autoMsg").textContent = ""; $("hookEdit").classList.remove("hidden"); };
+function editHook(id) { hookId = id; setDefaultsMode(false); const h = hooks.find(x => x.id === id); if (!h) return; fillHookBrokers(h.rules.broker || "");
+  $("hookTitle").textContent = "Edit: " + h.name; showHookUrl(h.url); $("a_name").value = h.name; $("a_enabled").value = String(h.rules.enabled);
+  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout" || k === "lots") && !h.rules[k] ? "" : h.rules[k];
   syncMethod();
-  $("a_today").textContent = `${h.today.trades} trades, ₹${h.today.capital} used`; markSaved($("saveAuto")); $("autoMsg").textContent = "";
+  markSaved($("saveAuto")); $("autoMsg").textContent = "";
   $("hookEdit").classList.remove("hidden"); renderHooks(); }
 function closeHook() { hookId = null; setDefaultsMode(false); $("hookEdit").classList.add("hidden"); renderHooks(); }
 async function loadAuto() { const r = await api("webhooks"); if (!r.ok) return;
@@ -977,11 +1037,11 @@ $("hookClose").onclick = closeHook;
 $("hookEdit").onmousedown = e => { if (e.target === $("hookEdit")) closeHook(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("hookEdit").classList.contains("hidden")) closeHook(); });
 $("hookNew").onclick = async () => {  // open the edit window straight away; the webhook is created on Save
-  const r = await api("webhooks/defaults"); if (!r.ok) return;
-  hookId = "__new__"; setDefaultsMode(false); $("hookUrlRow").classList.add("hidden");
+  const r = await api("webhooks/defaults"); if (!r.ok) return; fillHookBrokers("");
+  hookId = "__new__"; setDefaultsMode(false); showHookUrl("");
   $("hookTitle").textContent = "New webhook"; $("a_name").value = ""; $("a_enabled").value = "false";
-  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout") && !r.data[k] ? "" : r.data[k];
-  syncMethod(); $("a_today").textContent = "-"; $("saveAuto").classList.remove("saved"); $("saveAuto").textContent = "Save"; $("autoMsg").textContent = "";
+  for (const k of AUTO_NUM.concat(AUTO_TXT)) $("a_" + k).value = (k === "max_qty" || k === "exit_timeout" || k === "lots") && !r.data[k] ? "" : r.data[k];
+  syncMethod(); $("saveAuto").classList.remove("saved"); $("saveAuto").textContent = "Save"; $("autoMsg").textContent = "";
   $("hookEdit").classList.remove("hidden"); renderHooks(); $("a_name").focus(); };
 async function delHook(id) {
   const h = hooks.find(x => x.id === id); if (!h || !confirm(`Delete webhook "${h.name}"? Its URL stops working.`)) return;
@@ -1007,14 +1067,17 @@ async function loadLogDays() { const r = await api("auto/log/dates"); if (!r.ok)
   $("logDay").value = r.data.includes(cur) ? cur : r.data[0]; }
 $("logDay").onchange = () => loadAutoLog();
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-function showBox(title, text, plain, small, tone) {  // colours JSON tokens by building text nodes and spans (no innerHTML); plain: show the text untouched
-  const pre = $("jsonPre"); pre.textContent = ""; let last = 0; $("jsonModal").classList.toggle("small", !!small); pre.dataset.tone = tone || "";  // small: the window fits its text
-  if (plain) { pre.textContent = text; $("jsonTitle").textContent = title; $("jsonModal").classList.remove("hidden"); return; }
+function paintJson(target, text) {  // colours JSON tokens by building text nodes and spans (no innerHTML)
+  let last = 0;
   for (const m of text.matchAll(JSON_TOKEN)) {
-    if (m.index > last) pre.append(text.slice(last, m.index));
+    if (m.index > last) target.append(text.slice(last, m.index));
     const sp = document.createElement("span"); sp.className = m[1] ? (m[2] ? "k" : "s") : m[3] ? "b" : "n";
-    sp.textContent = m[1] ? m[1] : m[0]; pre.append(sp); if (m[2]) pre.append(m[2]); last = m.index + m[0].length; }
-  if (last < text.length) pre.append(text.slice(last));
+    sp.textContent = m[1] ? m[1] : m[0]; target.append(sp); if (m[2]) target.append(m[2]); last = m.index + m[0].length; }
+  if (last < text.length) target.append(text.slice(last)); }
+function showBox(title, text, plain, small, tone) {  // colours JSON tokens by building text nodes and spans (no innerHTML); plain: show the text untouched
+  const pre = $("jsonPre"); pre.textContent = ""; $("jsonModal").classList.toggle("small", !!small); pre.dataset.tone = tone || "";  // small: the window fits its text
+  if (plain) { pre.textContent = text; $("jsonTitle").textContent = title; $("jsonModal").classList.remove("hidden"); return; }
+  paintJson(pre, text);
   $("jsonTitle").textContent = title; $("jsonModal").classList.remove("hidden"); }
 // ---- new log entries: outline for 5 seconds, by outcome ----
 const SHOWN = new Map(); let shownDay = null, initialLoad = true;  // entry key -> when this page first saw it (0 = was already there)
@@ -1041,27 +1104,29 @@ function alertInfo(e) {  // "Alert" plus why it stopped short, in plain words (t
     const t = /max daily trades/.test(r) ? "Daily trades limit reached" : /max positions/.test(r) ? "Max open positions reached" : /max daily capital/.test(r) ? "Daily capital limit reached"
       : /exceeds capital per stock/.test(r) ? "Price exceeds capital per stock" : ""; if (t && !notes.includes(t)) notes.push(t); }
   return notes.length ? "Alert: " + notes.join("; ") : "Alert"; }
-async function loadAutoLog() { const day = $("logDay").value; const r = await api("auto/log" + (day ? "?date=" + day : "")); const t = $("autoLog"); t.textContent = "";
+let logItems = [];  // [{el, raw}] of the day shown, in order
+function logEntry(e) {  // one entry as one line: the stored record, as is (compact JSON, coloured)
+  const raw = JSON.stringify(e), el = document.createElement("div"); el.className = "logline";
+  paintJson(el, raw); markRow(el, e);
+  return {el, raw}; }
+function applyLogFilter() {  // the search box narrows the lines shown (no new request)
+  const q = $("logSearch").value.trim().toLowerCase(); let shown = 0;
+  for (const it of logItems) { const ok = !q || it.raw.toLowerCase().includes(q); it.el.classList.toggle("hidden", !ok); shown += ok; }
+  $("logCount").textContent = logItems.length ? (shown === logItems.length ? logItems.length + " lines" : shown + " of " + logItems.length + " lines") : ""; }
+$("logSearch").oninput = applyLogFilter;
+async function loadAutoLog() { const day = $("logDay").value; const r = await api("auto/log" + (day ? "?date=" + day : "")); const t = $("autoLog"); t.textContent = ""; logItems = [];
   if (!r.ok) return; if (shownDay !== day) { SHOWN.clear(); shownDay = day; initialLoad = true; }
-  if (!r.data.length) { t.append(row(["No webhook activity on this day."])); paintAlerts([]); initialLoad = false; return; }
-  t.append(row(["Time", "Webhook", "Mode", "Scan", "Info", "Orders", "Details"], "th"));
-  for (const e of r.data) {
-    const exit = e.event === "exit", tpsl = e.event === "tpsl_exit", man = e.event === "manual", tmo = e.event === "tpsl_exit_timeout" || e.event === "entry_timeout" || e.event === "entry_resend";
-    const n = tmo ? 0 : man ? (e.code === 200 ? 1 : 0) : tpsl ? (e.http === 200 ? 1 : 0) : exit ? (e.steps || []).filter(x => /^(BUY|SELL|DEMO would) /.test(x)).length
-                   : (e.decisions || []).filter(d => d.action === "PLACED" || /^(DEMO|DRY)/.test(d.action)).length;
-    const vb = document.createElement("button"); vb.textContent = "View"; vb.style.padding = "2px 8px";
-    vb.onclick = () => showBox(tmo ? "Unfilled order cancelled" : man ? "Manual order" : tpsl ? "TP/SL exit" : exit ? "Exit run" : "Alert result",
-      tmo ? JSON.stringify(e, null, 2) : man ? JSON.stringify({order: e.order, ref_price: e.ref_price, tp: e.tp, sl: e.sl, http: e.code, response: e.body}, null, 2) : tpsl ? JSON.stringify(e, null, 2) : exit ? JSON.stringify({time: e.time, still_open: e.still_open, steps: e.steps}, null, 2)
-           : JSON.stringify({status: e.status, pnl: e.pnl, decisions: e.decisions}, null, 2));
-    const tr = row([new Date(e.ts * 1000).toLocaleTimeString(), e.webhook || "Default", e.mode || "live", tpsl || exit || man || tmo ? "" : e.scan, e.event === "entry_resend" ? `Re-sent entry: ${e.symbol} (attempt ${e.attempt})` : tmo ? `Cancelled unfilled ${e.event === "entry_timeout" ? "entry" : "exit"}: ${e.symbol} (after ${e.after}s)${e.gave_up ? " - not retried" : ""}` : man ? `${e.order.side} ${e.order.qty} ${e.symbol} @ ${e.order.price || "MARKET"} (${e.order.order_type})${e.code === 200 ? "" : " - " + ((e.body && e.body.error) || "failed")}` : tpsl ? `${e.reason} exit: ${e.symbol} @ ${e.price}` : exit ? "Exit " + (e.time || "") : alertInfo(e), String(n), vb]); markRow(tr, e); t.append(tr); }
-  paintAlerts(r.data); initialLoad = false; }
+  if (!r.data.length) { const m = document.createElement("div"); m.className = "logempty"; m.textContent = "No webhook activity on this day."; t.append(m); applyLogFilter(); paintAlerts([]); initialLoad = false; return; }
+  for (const e of r.data) { const it = logEntry(e); logItems.push(it); t.append(it.el); }
+  applyLogFilter(); paintAlerts(r.data); initialLoad = false; }
+const symDecision = (e, sym) => (e.decisions || []).find(x => String(x.symbol).toUpperCase() === String(sym).toUpperCase()) || (e.decisions || []).find(x => x.option);  // a Nifty option alert has one decision for the whole alert
 function symOutcome(e, sym) {  // "ok" placed (or paper-placed), "bad" rejected / alert blocked, "neu" skipped, stopped or ignored
-  const d = (e.decisions || []).find(x => String(x.symbol).toUpperCase() === String(sym).toUpperCase());
+  const d = symDecision(e, sym);
   if (d) { const a = String(d.action); return a === "PLACED" || /^(DEMO|DRY)/.test(a) ? "ok" : a === "REJECTED" ? "bad" : "neu"; }
   return /^blocked/.test(e.status || "") ? "bad" : "neu"; }
 function symStatus(e, sym) {  // the order status of one symbol of one alert, in plain words; not placed: with the reason
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-  const d = (e.decisions || []).find(x => String(x.symbol).toUpperCase() === String(sym).toUpperCase()), a = d ? String(d.action) : "";
+  const d = symDecision(e, sym), a = d ? String(d.action) : "";
   if (d) {
     if (a === "PLACED") return "Order placed";
     if (/^(DEMO|DRY)/.test(a)) return "Paper order placed";
@@ -1171,7 +1236,8 @@ try { const c = JSON.parse(localStorage.getItem("flashCard") || "null");
   if (c) { hasBrokers = !!c.has; statName = c.name || ""; tokValid = !!localStorage.getItem("flashTokValid"); paintHeaderBroker();
     if (hasBrokers) { $("brokerLogin").textContent = "Renew token"; $("brokerLogin").disabled = !!c.dis; $("tokbox").classList.toggle("hidden", !c.oauth); } } } catch {}
 async function loadBrokers() {
-  const r = await api("brokers"); if (!r.ok) return; activeBroker = r.data.active;
+  const r = await api("brokers"); if (!r.ok) return; activeBroker = r.data.active; addedBrokers = r.data.added.map(b => ({name: b.name, label: b.label}));
+  if (viewBroker && !addedBrokers.some(b => b.name === viewBroker)) viewBroker = "";  paintBrokerPickers(); if (!$("hookEdit").classList.contains("hidden")) fillHookBrokers(); if (typeof hooks !== "undefined" && hooks.length) renderHooks();
   const had = hasBrokers; hasBrokers = r.data.added.length > 0; paintHeaderBroker(); if (hasBrokers !== had) { loadActiveInfo(); loadFunds(); }
   const box = $("brokerList"); box.textContent = ""; $("brokerList").dataset.addable = JSON.stringify(r.data.addable);
   if (!r.data.added.length) box.textContent = "No brokers added yet.";

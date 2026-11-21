@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+import contextlib
 import zoneinfo
 
 import requests
@@ -104,7 +105,21 @@ def tgt():
 
 
 _scrips = []
-_nse = {}  # trading symbol -> scrip, NSE equity only (alerts are matched on NSE)
+_nse = {}  # trading symbol -> scrip, NSE equity only (alerts are matched on NSE); the active broker's
+_nse_by_broker = {}  # name -> the same map for a webhook bound to another broker (loaded from that broker's saved list)
+
+
+def nse_map():
+    """Symbol map of the broker in the current context (see use_broker)."""
+    cur = getattr(_ctx, "b", None)
+    if cur is None or cur.name == _active.name:
+        return _nse
+    m = _nse_by_broker.get(cur.name)
+    if m is None:
+        m = {r["symbol"]: r for r in cur.load_instruments(HERE) if r["exchange"] == "NSE_EQ"}
+        if m:  # an empty list (not downloaded yet) is looked up again next time
+            _nse_by_broker[cur.name] = m
+    return m
 
 
 
@@ -113,6 +128,7 @@ def load_scrips(refresh=False):
     """Equity instruments from the broker's instrument master (downloaded only when refresh=True)."""
     global _scrips
     rows = broker.load_instruments(HERE, refresh=refresh)
+    _nse_by_broker.clear()
     _scrips = rows
     _nse.clear()
     _nse.update({r['symbol']: r for r in rows if r['exchange'] == 'NSE_EQ'})
@@ -128,7 +144,7 @@ def get_quote(symbol, exchange):
     hit = _quotes.get(key)
     if hit and time.time() - hit[0] < 2:
         return hit[1]
-    ysym = urllib.parse.quote(symbol + (".NS" if exchange == "NSE_EQ" else ".BO"), safe="")
+    ysym = urllib.parse.quote(symbol if exchange == "INDEX" else symbol + (".NS" if exchange == "NSE_EQ" else ".BO"), safe="")
     try:
         r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{ysym}?interval=1m&range=1d",
                          headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
@@ -406,7 +422,7 @@ def _check_bundle(b):
 @app.post("/api/account/import")
 def import_account():
     """Replace ALL current data with the contents of an export file (the password and .env secrets stay)."""
-    global broker
+    global _active
     request.max_content_length = MAX_IMPORT  # exports can be big (they include the order history)
     d = request.get_json(silent=True) or {}
     if not _confirm_password(d):
@@ -434,7 +450,7 @@ def import_account():
         _instances.clear()
         _pending.clear()
         _perf_cache["data"] = None
-        broker = _initial_broker()
+        _active = _initial_broker()
     try:
         load_scrips()
     except Exception:  # noqa: BLE001 - the saved instrument list may belong to another broker
@@ -447,7 +463,7 @@ def import_account():
 def delete_account():
     """Wipe everything the app stored (brokers + logins, webhooks, limits, logs, order history) and log out.
     The password is erased too: the next visitor creates a new account (and password)."""
-    global broker
+    global _active
     import shutil
     d = request.get_json(silent=True) or {}
     pw = str(d.get("password", ""))
@@ -467,7 +483,7 @@ def delete_account():
         _instances.clear()
         _pending.clear()
         _perf_cache["data"] = None
-        broker = _initial_broker()
+        _active = _initial_broker()
         write_private(ACCOUNT_FILE, {"hash": None})  # no account until a new one is created
         _clear_secrets()
         _quotes.clear()
@@ -478,6 +494,8 @@ def delete_account():
                 pass
         _scrips.clear()
         _nse.clear()
+        _nse_by_broker.clear()
+        _opt_cache.clear()
         for log in ("ui.log", "postback.log"):  # the processes' stdout logs can hold order lines
             try:
                 os.truncate(os.path.join(HERE, log), 0)
@@ -492,15 +510,16 @@ def delete_account():
 def instruments_info():
     """The instrument list of one broker (?broker=, default the active one); each broker keeps its own saved copy."""
     b = tgt()
+    path = os.path.join(HERE, b.instrument_file)
     try:
-        updated = os.path.getmtime(os.path.join(HERE, b.instrument_file))
+        updated, size = os.path.getmtime(path), os.path.getsize(path)
     except OSError:
-        updated = None
+        updated, size = None, 0
     try:
         count = len(_scrips) if b.name == broker.name else (len(b.load_instruments(HERE)) if updated else 0)
     except Exception:  # noqa: BLE001 - an unreadable saved copy counts as none
         count = 0
-    return jsonify(count=count, updated=updated, can_download=b.name in added_brokers())
+    return jsonify(count=count, updated=updated, file=b.instrument_file, size=size, can_download=b.name in added_brokers())
 
 
 @app.post("/api/instruments/refresh")
@@ -564,7 +583,32 @@ def _initial_broker():
     return get_instance(name)
 
 
-broker = _initial_broker()
+_active = _initial_broker()  # the broker chosen in the UI (Brokers page)
+_ctx = threading.local()
+
+
+class _BrokerProxy:
+    """`broker` is "the broker for the current context": the one a webhook is bound to while its alert, exit or TP/SL
+    check runs (see use_broker), otherwise the active broker. Every `broker.xxx(...)` in this file goes through it."""
+
+    def __getattr__(self, name):
+        return getattr(getattr(_ctx, "b", None) or _active, name)
+
+
+broker = _BrokerProxy()
+
+
+@contextlib.contextmanager
+def use_broker(b):
+    """Run the block against broker `b` (None = the active one). Per thread, so requests are not affected."""
+    prev = getattr(_ctx, "b", None)
+    _ctx.b = b
+    try:
+        yield
+    finally:
+        _ctx.b = prev
+
+
 _init_secrets()  # needs read_json/write_private, defined above
 
 
@@ -587,7 +631,7 @@ def get_broker_config():
 
 @app.post("/api/broker-config")
 def set_broker_config():
-    global broker
+    global _active
     d = request.get_json(silent=True) or {}
     new = {}
     for f in tgt().config_fields:
@@ -603,7 +647,7 @@ def set_broker_config():
         write_private(cpath("config.json"), new)
         _instances.pop(name, None)  # picks up the new settings
         if name == broker.name:
-            broker = get_instance(name)
+            _active = get_instance(name)
     audit("broker_config_updated", broker=name, ip=request.remote_addr)
     return jsonify(ok=True)
 
@@ -650,12 +694,12 @@ def list_brokers():
 
 def _register_broker(name):  # caller holds _lock
     """List a broker in the UI. The first one listed becomes the active broker."""
-    global broker
+    global _active
     first = not added_brokers()
     _add_broker(name)
     if first:
         if name != broker.name:
-            broker = get_instance(name)
+            _active = get_instance(name)
         write_private(ACTIVE_FILE, {"name": name})
 
 
@@ -666,7 +710,7 @@ def remove_broker():
     name = str((request.get_json(silent=True) or {}).get("name", "")).lower()
     if name not in REGISTRY:
         return bad("unknown broker")
-    global broker
+    global _active
     with _lock:
         if name == broker.name and (load_limits()["trading_enabled"] or any(h["rules"].get("enabled") for h in load_hooks())):
             return bad("turn off Trading (Limits) and disable all webhooks before deleting the active broker", 409)
@@ -674,7 +718,7 @@ def remove_broker():
         write_private(ADDED_FILE, {"names": rest})
         if name == broker.name and rest:  # hand over to the next listed broker
             _instances.pop(name, None)
-            broker = get_instance(rest[0])
+            _active = get_instance(rest[0])
             write_private(ACTIVE_FILE, {"name": rest[0]})
         shutil.rmtree(os.path.join(CREDS_DIR, name), ignore_errors=True)
         _instances.pop(name, None)
@@ -684,7 +728,7 @@ def remove_broker():
 
 @app.post("/api/brokers")
 def select_broker():
-    global broker
+    global _active
     name = str((request.get_json(silent=True) or {}).get("name", "")).lower()
     if name not in REGISTRY:
         return bad("unknown broker")
@@ -694,7 +738,7 @@ def select_broker():
         # never switch accounts underneath live trading: orders, positions and TP/SL tracking belong to one broker
         if load_limits()["trading_enabled"] or any(h["rules"].get("enabled") for h in load_hooks()):
             return bad("turn off Trading (Limits) and disable all webhooks before switching broker", 409)
-        broker = get_instance(name)
+        _active = get_instance(name)
         _add_broker(name)
         write_private(ACTIVE_FILE, {"name": name})
     audit("broker_selected", name=name, ip=request.remote_addr)
@@ -967,7 +1011,7 @@ def _paper_position(t):
     long_ = t["side"] == "BUY"
     px = t.get("exit")
     if t["status"] == "open":
-        q = get_quote(t["symbol"], "NSE_EQ")
+        q = paper_quote(t)
         px = q["price"] if q else None
     pl = round((1 if long_ else -1) * (px - t["entry"]) * t["qty"], 2) if px else 0.0
     closed = t["status"] == "closed"
@@ -989,11 +1033,28 @@ def _paper_orders(t):
     return out
 
 
+def _pick_broker(name):
+    """Broker instance for a page's broker picker ("" = the active broker); None if it is not in the Brokers list."""
+    name = str(name or "").strip().lower()
+    if not name or name == _active.name:
+        return _active
+    return get_instance(name) if name in added_brokers() else None
+
+
+def _paper_for(b):
+    """Today's paper trades that were made on broker `b` (older ones without a broker belong to the active broker)."""
+    return [t for t in _paper_today() if t["status"] != "expired" and (t.get("broker") or _active.name) == b.name]
+
+
 @app.get("/api/positions")
 def positions():
-    code, body = broker.positions()
+    b = _pick_broker(request.args.get("broker"))
+    if b is None:
+        return bad("unknown broker")
+    with use_broker(b):
+        code, body = broker.positions()
     if code == 200 and isinstance(body, list):
-        body = [{**p, "mode": "live"} for p in body] + [_paper_position(t) for t in _paper_today() if t["status"] != "expired"]
+        body = [{**p, "mode": "live"} for p in body] + [_paper_position(t) for t in _paper_for(b)]
     return jsonify(body), code
 
 
@@ -1007,7 +1068,7 @@ def position_exit():
             t = next((x for x in st["trades"] if x["id"] == d.get("id") and x["status"] == "open"), None)
             if not t:
                 return bad("no such open paper position", 404)
-            q = get_quote(t["symbol"], "NSE_EQ")
+            q = paper_quote(t)
             if not q:
                 return bad("no live price (quote fetch failed)", 502)
             _paper_close(t, q["price"], "MANUAL")
@@ -1016,6 +1077,14 @@ def position_exit():
                      avg=t["entry"], tp=t["tp"], sl=t["sl"], http=200, response={"demo": True, "pnl": t["pnl"]})
         return jsonify(status="closed", price=q["price"], pnl=t["pnl"])
     symbol, product = str(d.get("symbol", "")), str(d.get("product", ""))
+    b = _pick_broker(d.get("broker"))
+    if b is None:
+        return bad("unknown broker")
+    with use_broker(b):
+        return _exit_live_position(symbol, product)
+
+
+def _exit_live_position(symbol, product):
     code, pos = broker.positions()
     if code != 200 or not isinstance(pos, list):
         return bad(f"positions unavailable ({code})", 502)
@@ -1034,9 +1103,13 @@ def position_exit():
 
 @app.get("/api/orders")
 def orders():
-    code, body = broker.orders()
+    b = _pick_broker(request.args.get("broker"))
+    if b is None:
+        return bad("unknown broker")
+    with use_broker(b):
+        code, body = broker.orders()
     if code == 200 and isinstance(body, list):
-        body = [{**o, "mode": "live"} for o in body] + [x for t in _paper_today() if t["status"] != "expired" for x in _paper_orders(t)]
+        body = [{**o, "mode": "live"} for o in body] + [x for t in _paper_for(b) for x in _paper_orders(t)]
         body.sort(key=lambda o: o.get("time") or "", reverse=True)
     return jsonify(body), code
 
@@ -1056,31 +1129,41 @@ def _stuck_exits(label, state, pos):
     return out
 
 
-def _notices(today, pos):
+def _hook_pos(posmap, h):
+    """The positions list of the broker webhook `h` trades on (None if unreadable or its broker is gone)."""
+    hb = hook_broker(h)
+    return posmap.get(hb.name) if hb is not None else None
+
+
+def _notices(today, posmap):
     """Important messages for the Home page that no card already shows: live webhooks blocked by the Trading switch,
     and TP/SL exits that are stuck. (The daily limits have their own bars on each webhook's card.)
-    `pos` is the broker's positions list, or None when it could not be read (the stuck-exit check is then skipped)."""
+    `posmap` maps broker name -> its positions list (None when unreadable; the stuck-exit check is then skipped)."""
     out = []
     hooks = [h for h in load_hooks() if h["rules"]["enabled"]]
     if any(h["rules"]["mode"] == "live" for h in hooks) and not load_limits()["trading_enabled"]:
         out.append({"level": "warn", "text": "Trading is switched off in Settings, so live webhooks will not place orders."})
-    if pos is not None:  # stuck TP/SL exits, for every webhook (even a disabled one still has positions) and for manual orders
-        for h in load_hooks():
+    for h in load_hooks():  # stuck TP/SL exits, for every webhook (even a disabled one still has positions)
+        pos = _hook_pos(posmap, h)
+        if pos is not None:
             out += _stuck_exits(h["name"], auto_state(today, h), pos)
-        out += _stuck_exits("Manual", manual_state(today), pos)
+    if posmap.get(_active.name) is not None:  # and manual orders (they use the active broker)
+        out += _stuck_exits("Manual", manual_state(today), posmap[_active.name])
     return out
 
 
-def _limits(today, pos):
+def _limits(today, posmap):
     """Progress of each enabled webhook's daily limits, for the Home bars: {name, bars: [{label, used, max, money}]}.
-    `max` includes anything added for today. The broker-based bars (positions, loss) are left out when `pos` is None."""
-    held = len({p["symbol"] for p in pos if p.get("net_qty")}) if pos is not None else 0
-    lost = max(0.0, -sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)) if pos is not None else 0.0
+    `max` includes anything added for today. The broker-based bars (positions, loss) are left out when the webhook's
+    broker positions are None. `posmap` maps broker name -> positions list."""
     out = []
     for h in load_hooks():
         r = h["rules"]
         if not r["enabled"]:
             continue
+        pos = _hook_pos(posmap, h)
+        held = len({p["symbol"] for p in pos if p.get("net_qty")}) if pos is not None else 0
+        lost = max(0.0, -sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)) if pos is not None else 0.0
         st = auto_state(today, h)
 
         steps = {"trades": 1, "positions": 1, "capital": max(100, round(r["capital_per_stock"])), "loss": 100}  # what one + / - tap changes
@@ -1114,8 +1197,18 @@ def today_summary():
             out["net"] = round(sum(pl), 2)
     except (requests.RequestException, BrokerError, KeyError, TypeError):
         pass  # the broker part stays null ("-" on the page); the alert count is local
-    out["notices"] = _notices(day, pos)
-    out["limits"] = _limits(day, pos)
+    posmap = {_active.name: pos}  # positions of every broker a webhook is bound to (the active one is read above)
+    for h in load_hooks():
+        hb = hook_broker(h)
+        if hb is not None and hb.name not in posmap:
+            try:
+                with use_broker(hb):
+                    code, p = broker.positions()
+                posmap[hb.name] = p if code == 200 and isinstance(p, list) else None
+            except (requests.RequestException, BrokerError, KeyError, TypeError):
+                posmap[hb.name] = None
+    out["notices"] = _notices(day, posmap)
+    out["limits"] = _limits(day, posmap)
     return jsonify(out)
 
 
@@ -1300,8 +1393,12 @@ def cancel():
     oid = str(d.get("order_id", ""))
     if not oid.isalnum():
         return bad("bad order id")
-    code, body = broker.cancel_entry_leg(oid) if d.get("super") else broker.cancel_order(oid)
-    audit("cancel", order_id=oid, code=code, body=body)
+    b = _pick_broker(d.get("broker"))
+    if b is None:
+        return bad("unknown broker")
+    with use_broker(b):
+        code, body = broker.cancel_entry_leg(oid) if d.get("super") else broker.cancel_order(oid)
+    audit("cancel", order_id=oid, code=code, body=body, broker=b.name)
     return jsonify(body), code
 
 
@@ -1312,8 +1409,10 @@ DEFAULT_AUTO = {
     "stocks_per_alert": 1, "max_positions": 1, "max_daily_trades": 3,
     "capital_per_stock": 100.0, "max_daily_capital": 200.0, "max_qty": 10,
     "tp_pct": 1.0, "sl_pct": 0.5, "max_daily_loss": 50.0, "cooldown_minutes": 30,
-    "window_start": "09:20", "window_end": "15:10", "exit_time": "15:15", "exit_timeout": 0,
-    "order_method": "market", "limit_buffer": 0.3,
+    "window_start": "09:20", "window_end": "15:10", "exit_time": "15:15", "exit_timeout": 60,
+    "order_method": "market_resend", "limit_buffer": 0.0,
+    "broker": "",  # "" = the active broker; else the name of a listed broker this webhook trades on (e.g. "dhan-sandbox")
+    "instrument": "equity", "lots": 1, "strike_offset": 0,  # instrument "nifty_option": buy one Nifty option per alert (see run_auto)
 }
 _auto_lock = threading.Lock()  # serialises alerts so concurrent ones can't overshoot the caps
 
@@ -1334,6 +1433,15 @@ def load_defaults():
 
 def save_hooks(h):  # caller holds _lock
     write_private(HOOKS_FILE, {**read_json(HOOKS_FILE), "hooks": h})
+
+
+def hook_broker(hook):
+    """The broker a webhook trades on: its own `broker` setting, or the active broker when that is blank.
+    None when the chosen broker is no longer in the Brokers list."""
+    name = hook["rules"].get("broker") or ""
+    if not name:
+        return _active
+    return get_instance(name) if name in added_brokers() else None
 
 
 def hook_scope(hook):  # key of this webhook's daily state row
@@ -1409,16 +1517,12 @@ def validate_auto(d):
     if out["mode"] not in ("dry", "live") or out["side"] not in ("BUY", "SELL") \
             or out["product"] not in ("CNC", "INTRADAY", "MARGIN", "MTF"):
         raise ValueError("bad mode/side/product")
-    method = d.get("order_method")
-    if method not in ORDER_METHODS:
-        raise ValueError("bad order method")
-    out["order_method"] = method
-    out["order_type"] = "LIMIT" if method == "limit" else "MARKET"  # what is actually sent to the broker
-    out["limit_buffer"] = f("limit_buffer", 0, 5) if method == "limit" else 0.0
-    blank = str(d.get("exit_timeout") or "").strip() in ("", "0")
-    if blank and method == "market_resend":
+    out["order_method"] = "market_resend"  # the only method now: market order, cancelled and re-sent up to 5 times if unfilled at the timeout
+    out["order_type"] = "MARKET"
+    out["limit_buffer"] = 0.0
+    if str(d.get("exit_timeout") or "").strip() in ("", "0"):
         raise ValueError("exit_timeout required")
-    out["exit_timeout"] = 0 if blank else f("exit_timeout", 5, 3600, int)  # optional otherwise, 0 = never
+    out["exit_timeout"] = f("exit_timeout", 5, 3600, int)
     if bool(out["tp_pct"]) != bool(out["sl_pct"]):
         raise ValueError("set both TP% and SL%, or set both to 0")
     for k in ("window_start", "window_end"):
@@ -1439,6 +1543,19 @@ def validate_auto(d):
     if et <= out["window_start"]:
         raise ValueError("exit_time must be after window_start")
     out["exit_time"] = et
+    bname = str(d.get("broker") or "").strip().lower()
+    if bname and bname not in added_brokers():
+        raise ValueError("that broker is not in the Brokers list")
+    out["broker"] = bname
+    inst = d.get("instrument") or "equity"
+    if inst not in ("equity", "nifty_option"):
+        raise ValueError("bad instrument")
+    out["instrument"] = inst
+    blank_lots = str(d.get("lots") or "").strip() in ("", "0")  # options: blank = as many lots as the max capital allows
+    out["lots"] = (0 if blank_lots else f("lots", 1, 100, int)) if inst == "nifty_option" else int(DEFAULT_AUTO["lots"])
+    out["strike_offset"] = f("strike_offset", -10, 10, int) if inst == "nifty_option" else 0
+    if inst == "nifty_option" and out["product"] not in ("INTRADAY", "MARGIN"):
+        raise ValueError("Nifty options: product must be INTRADAY or MARGIN")
     return out
 
 
@@ -1485,11 +1602,21 @@ def paper_open_symbols(hook):
     return {t["symbol"] for t in paper_trades(hook["id"]) if t["status"] == "open"}
 
 
+def paper_quote(t):
+    """Current price of a paper trade's instrument: the broker's LTP for options, Yahoo for stocks."""
+    if t.get("exchange") == "NSE_FNO":
+        with use_broker(get_instance(t["broker"]) if t.get("broker") else None):  # the broker the trade was priced on
+            return get_ltp(t["exchange"], t["security_id"])
+    return get_quote(t["symbol"], "NSE_EQ")
+
+
 def paper_open(hook, d, side, tick, now):
     st = paper_load()
     st["trades"].append({"id": uuid.uuid4().hex[:12], "hook": hook["id"], "name": hook["name"], "symbol": d["symbol"],
                          "side": side, "qty": d["qty"], "entry": d["price"], "tp": d.get("tp"), "sl": d.get("sl"),
-                         "tick": tick, "day": now.strftime("%Y-%m-%d"), "ts": time.time(), "status": "open"})
+                         "tick": tick, "day": now.strftime("%Y-%m-%d"), "ts": time.time(), "status": "open",
+                         "broker": broker.name,
+                         **({"exchange": d["exchange"], "security_id": d["security_id"]} if d.get("exchange") else {})})
     db.set_state(PAPER_SCOPE, st)
 
 
@@ -1511,7 +1638,7 @@ def paper_scan(hook, now):
             continue
         if not t.get("tp"):
             continue
-        q = get_quote(t["symbol"], "NSE_EQ")
+        q = paper_quote(t)
         if not q or q["age"] > PAPER_MAX_QUOTE_AGE:
             continue
         px, long_ = q["price"], t["side"] == "BUY"
@@ -1538,7 +1665,7 @@ def paper_square_off(hook, now):
             t["status"] = "expired"
             dirty = True
             continue
-        q = get_quote(t["symbol"], "NSE_EQ")
+        q = paper_quote(t)
         if not q:
             steps.append(f"no price for {t['symbol']}; will retry")
             ok = False
@@ -1550,6 +1677,67 @@ def paper_square_off(hook, now):
     if dirty:
         db.set_state(PAPER_SCOPE, st)
     return steps, ok
+
+
+# ---------- Nifty index options ----------
+# A hook with instrument "nifty_option" trades ONE option per alert, whatever stocks the alert lists: side BUY buys the
+# call (CE), SELL buys the put (PE). The contract is the nearest expiry, strike = ATM (spot rounded to 50) moved
+# `strike_offset` steps out of the money (negative = in the money). Quantity = lots x the contract's lot size.
+NIFTY_STEP = 50
+_opt_cache = {}  # broker name -> {"day", "rows"}
+_ltp_cache = {}  # (broker name, exchange, security_id) -> (fetched_at, quote)
+
+
+def option_chain(now):
+    """The broker's unexpired Nifty option contracts, loaded once a day (an empty answer is not cached)."""
+    day, c = now.strftime("%Y-%m-%d"), _opt_cache.setdefault(broker.name, {"day": None, "rows": []})
+    if c["day"] != day or not c["rows"]:
+        try:
+            rows = broker.load_index_options(HERE, "NIFTY")
+        except Exception as e:  # a broker error must not break alert handling
+            print("option chain error:", repr(e), flush=True)
+            rows = []
+        c.update(day=day if rows else None, rows=rows)
+    return c["rows"]
+
+
+def get_ltp(exchange, security_id):
+    """The broker's last traded price as a quote {price, age}, or None. Cached for a second (brokers rate-limit this call)."""
+    key = (broker.name, exchange, str(security_id))
+    hit = _ltp_cache.get(key)
+    if hit and time.time() - hit[0] < 1:
+        return hit[1]
+    try:
+        code, body = broker.ltp(exchange, security_id)
+    except requests.RequestException:
+        return None
+    if code != 200 or not isinstance(body, dict) or not body.get("price"):
+        return None
+    q = {"price": float(body["price"]), "age": 0}
+    _ltp_cache[key] = (time.time(), q)
+    return q
+
+
+def pick_option(rules, now):
+    """(contract, None) for this hook's rules right now, or (None, reason)."""
+    rows = option_chain(now)
+    if not rows:
+        return None, "no Nifty option contracts (download the broker's instrument list, or this broker has none)"
+    q = get_quote("^NSEI", "INDEX")
+    if not q or q["age"] > 300:
+        return None, "no live Nifty price (quote fetch failed)"
+    today = now.strftime("%Y-%m-%d")
+    expiries = sorted({r["expiry"] for r in rows if r["expiry"] >= today})
+    if not expiries:
+        return None, "no unexpired Nifty contracts in the instrument list"
+    call = rules["side"] == "BUY"
+    atm = round(q["price"] / NIFTY_STEP) * NIFTY_STEP
+    strike = atm + (1 if call else -1) * rules["strike_offset"] * NIFTY_STEP
+    opt = "CE" if call else "PE"
+    for r in rows:
+        if r["expiry"] == expiries[0] and r["opt"] == opt and r["strike"] == strike:
+            return r, None
+    return None, f"no NIFTY {int(strike)} {opt} contract for {expiries[0]}"
 
 
 def parse_alert(payload):
@@ -1566,6 +1754,12 @@ def parse_alert(payload):
 
 
 def run_auto(payload, hook, body=None):
+    """Handle one alert for `hook`, against the broker the hook is bound to."""
+    with use_broker(hook_broker(hook)):
+        return _run_auto(payload, hook, body)
+
+
+def _run_auto(payload, hook, body=None):
     """body: the request body exactly as received (kept verbatim in the alert log so the Alerts page can show it as is)."""
     rules, scope = hook["rules"], hook_scope(hook)
     symbols = parse_alert(payload)
@@ -1582,6 +1776,8 @@ def run_auto(payload, hook, body=None):
 
     if not rules["enabled"]:
         return done("ignored: automation disabled")
+    if hook_broker(hook) is None:
+        return done(f"blocked: broker {rules['broker']} is not in the Brokers list")
     if not symbols:
         return done("ignored: no symbols in alert")
     if not (rules["window_start"] <= now.strftime("%H:%M") <= rules["window_end"]):
@@ -1607,7 +1803,16 @@ def run_auto(payload, hook, body=None):
         return done(f"blocked: daily loss {pnl:.2f} reached limit -{max_loss}", pnl=pnl)
 
     decisions, placed = [], 0
-    for sym in symbols:
+    option = rules.get("instrument") == "nifty_option"
+    oside = "BUY" if option else rules["side"]  # an option is always bought; SELL in the rules means "buy the put"
+    targets = symbols
+    if option:
+        contract, why = pick_option(rules, now)
+        if not contract:
+            decisions.append({"symbol": "NIFTY", "action": "skip", "reason": why, "option": True})
+            return done("processed: 0 order(s)", decisions, pnl=round(pnl, 2))
+        targets = [contract["symbol"]]
+    for sym in targets:
         if placed >= rules["stocks_per_alert"]:
             break
         max_pos = day_limit(rules, state, "positions")
@@ -1620,9 +1825,9 @@ def run_auto(payload, hook, body=None):
             break
 
         def skip(reason):
-            decisions.append({"symbol": sym, "action": "skip", "reason": reason})
+            decisions.append({"symbol": sym, "action": "skip", "reason": reason, **({"option": True} if option else {})})
 
-        sc = _nse.get(sym)
+        sc = contract if option else nse_map().get(sym)
         if not sc:
             skip("not an NSE EQ symbol")
             continue
@@ -1633,34 +1838,53 @@ def run_auto(payload, hook, body=None):
         if last and time.time() - last < rules["cooldown_minutes"] * 60:
             skip(f"cooldown ({rules['cooldown_minutes']} min)")
             continue
-        q = get_quote(sym, "NSE_EQ")
+        q = get_ltp(sc["exchange"], sc["security_id"]) if option else get_quote(sym, "NSE_EQ")
         if not q:  # an old quote (e.g. market closed) is still used for sizing; only a missing one skips
             skip("no live price (quote fetch failed)")
             continue
         tick = sc["tick"]
         price = round(round(q["price"] / tick) * tick, 2)
-        lp = limit_price(rules["side"], price, rules["limit_buffer"], tick) if rules["order_method"] == "limit" else None
+        lp = limit_price(oside, price, rules["limit_buffer"], tick) if rules["order_method"] == "limit" else None
         sp = max(lp, price) if lp else price  # size on the worst price we could pay
-        qty = int(rules["capital_per_stock"] // sp)
-        if rules["max_qty"]:
-            qty = min(rules["max_qty"], qty)
-        if qty < 1:
-            skip(f"price {sp} exceeds capital per stock {rules['capital_per_stock']}")
-            continue
+        if option:  # whole lots: the fixed number asked for, or as many as the max capital per order buys
+            lot = sc["lot"]
+            if lot < 1:
+                skip("lot size unknown for this contract")
+                continue
+            cap = rules["capital_per_stock"]
+            if rules["lots"]:
+                qty = rules["lots"] * lot
+                if qty * sp > cap:
+                    skip(f"{rules['lots']} lot(s) cost {qty * sp:.0f}, above max capital per order {cap:.0f}")
+                    continue
+            else:
+                n = int(cap // (sp * lot))
+                if n < 1:
+                    skip(f"one lot costs {sp * lot:.0f}, above max capital per order {cap:.0f}")
+                    continue
+                qty = n * lot
+        else:
+            qty = int(rules["capital_per_stock"] // sp)
+            if rules["max_qty"]:
+                qty = min(rules["max_qty"], qty)
+            if qty < 1:
+                skip(f"price {sp} exceeds capital per stock {rules['capital_per_stock']}")
+                continue
         value = qty * sp
         if state["capital"] + value > max_capital:
             skip(f"would exceed max daily capital ({state['capital']:.0f}+{value:.0f} > {max_capital:.0f})")
             continue
         cid = uuid.uuid4().hex[:20]
+        exch = sc["exchange"] if option else "NSE_EQ"
         order = broker.make_order(
-            side=rules["side"], exchange="NSE_EQ", product=rules["product"], order_type=rules["order_type"],
+            side=oside, exchange=exch, product=rules["product"], order_type=rules["order_type"],
             security_id=sc["security_id"], qty=qty, price=lp or 0.0,
             correlation_id=cid)
         # TP/SL are NOT sent to the broker: tpsl_loop() watches the price and sends a MARKET exit itself
         use_tpsl = rules["tp_pct"] > 0
         tp = sl = None
         if use_tpsl:
-            sgn = 1 if rules["side"] == "BUY" else -1
+            sgn = 1 if oside == "BUY" else -1
             tp = round(round(price * (1 + sgn * rules["tp_pct"] / 100) / tick) * tick, 2)
             sl = round(round(price * (1 - sgn * rules["sl_pct"] / 100) / tick) * tick, 2)
             if not (sl < price < tp if sgn == 1 else tp < price < sl):
@@ -1668,9 +1892,11 @@ def run_auto(payload, hook, body=None):
                 continue
         d = {"symbol": sym, "price": price, "qty": qty, "value": round(value, 2), "super": False,
              "internal_tpsl": use_tpsl, "tp": tp, "sl": sl, "limit": lp}
+        if option:
+            d.update(option=True, exchange=exch, security_id=sc["security_id"], lots=qty // sc["lot"], expiry=sc["expiry"])
         if not live:
             decisions.append({**d, "action": "DRY-RUN would place"})
-            paper_open(hook, d, rules["side"], tick, now)
+            paper_open(hook, d, oside, tick, now)
             state["trades"] += 1  # simulate caps within this alert only; not saved
             state["capital"] += value
             held.add(sym)
@@ -1691,10 +1917,10 @@ def run_auto(payload, hook, body=None):
             o = state.setdefault("opened", {}).setdefault(sym, {"security_id": sc["security_id"], "order_ids": []})
             o["order_ids"].append(str(body.get("order_id", "")))
             o["entry_ts"], o["entry_cancelled"], o["entry_sent"] = time.time(), False, 1
-            o["entry_params"] = {"side": rules["side"], "exchange": "NSE_EQ", "product": rules["product"],
+            o["entry_params"] = {"side": oside, "exchange": exch, "product": rules["product"],
                                  "security_id": sc["security_id"], "qty": qty, "tick": tick, "price": price}
             o["tick"] = tick
-            o["tpsl"] = {"side": rules["side"], "tp_pct": rules["tp_pct"], "sl_pct": rules["sl_pct"],
+            o["tpsl"] = {"side": oside, "tp_pct": rules["tp_pct"], "sl_pct": rules["sl_pct"],
                          "product": rules["product"], "ref": price, "ts": time.time()} if use_tpsl else None
             o.pop("tpsl_exit", None)  # new entry: re-arm
             o.pop("exit_first_ts", None), o.pop("exit_tries", None)
@@ -1810,8 +2036,9 @@ def exit_loop():
             for hook in load_hooks():
                 try:
                     et = hook["rules"]["exit_time"]
-                    if et and now.strftime("%H:%M") >= et:
-                        with _auto_lock:
+                    hb = hook_broker(hook)  # (a paper hook needs no broker to square off, so it runs even if its broker was removed)
+                    if et and now.strftime("%H:%M") >= et and (hb is not None or hook["rules"]["mode"] != "live"):
+                        with _auto_lock, use_broker(hb):
                             run_exit(now, hook)
                 except Exception as e:  # one webhook failing must not stop the others
                     print("exit loop error:", hook["name"], repr(e), flush=True)
@@ -1847,6 +2074,9 @@ def tpsl_scan(state, label, rules):
             continue
         w = o["tpsl"]
         avg, px = p["avg_price"], p["last_price"]  # last_price: the broker's own live price, None if unknown
+        if px is None and p.get("exchange") == "NSE_FNO":  # an option position without a price from the broker: ask for its LTP
+            q = get_ltp(p["exchange"], p["security_id"])
+            px = q["price"] if q else None
         if avg <= 0 or px is None or px <= 0:
             continue
         long_ = net > 0
@@ -1938,6 +2168,14 @@ def tpsl_check(now, hook):
     if hook["rules"]["mode"] != "live":
         paper_scan(hook, now)
         return
+    hb = hook_broker(hook)
+    if hb is None:  # its broker was removed: nothing to watch with
+        return
+    with use_broker(hb):
+        _tpsl_check_live(now, hook)
+
+
+def _tpsl_check_live(now, hook):
     state = auto_state(now.strftime("%Y-%m-%d"), hook)
     if state.get("exit_done") and not state.get("exit_gave_up"):  # a finished square-off has nothing left to watch; a gave-up one still does
         return
@@ -2047,25 +2285,36 @@ def _perf():
         names = {h["name"], *h.get("aliases", [])} | ({"Default"} if h["id"] == "default" else set())
         ids[h["id"]] = set().union(*(by_name.get(n, set()) for n in names))
     today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
-    trades = []
-    for page in range(20):
-        code, body = broker.trades(first or today, today, page)
-        if code != 200 or not isinstance(body, list):
-            if page == 0:
-                raise RuntimeError(f"trade history unavailable ({code})")
-            break
-        if not body:
-            break
-        trades += body
-    code, tod = broker.trades_today()  # the history endpoint may not include the current day
-    seen = {(t["order_id"], t["trade_id"], t["time"]) for t in trades}
-    if code == 200 and isinstance(tod, list):
-        trades += [t for t in tod if (t["order_id"], t["trade_id"], t["time"]) not in seen]
+    by_broker = {}  # broker name -> its trade history, fetched once and only when a live webhook of that broker has orders
+
+    def trades_of(b):
+        if b.name in by_broker:
+            return by_broker[b.name]
+        trades = []
+        with use_broker(b):
+            for page in range(20):
+                code, body = broker.trades(first or today, today, page)
+                if code != 200 or not isinstance(body, list):
+                    if page == 0:
+                        raise RuntimeError(f"trade history unavailable ({b.name}, {code})")
+                    break
+                if not body:
+                    break
+                trades += body
+            code, tod = broker.trades_today()  # the history endpoint may not include the current day
+        seen = {(t["order_id"], t["trade_id"], t["time"]) for t in trades}
+        if code == 200 and isinstance(tod, list):
+            trades += [t for t in tod if (t["order_id"], t["trade_id"], t["time"]) not in seen]
+        by_broker[b.name] = trades
+        return trades
+
+    hook_by_id = {h["id"]: h for h in load_hooks()}
     out = {}
     for name, oids in ids.items():
         paper = paper_trades(name)
         by = {}  # (day, symbol) -> [buy qty, buy value, sell qty, sell value]
-        for t in trades:
+        hb = hook_broker(hook_by_id[name]) if oids else None
+        for t in (trades_of(hb) if hb else []):
             if t["order_id"] not in oids:
                 continue
             k = (t["time"][:10], t["symbol"])
