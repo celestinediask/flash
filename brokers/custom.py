@@ -14,7 +14,7 @@ from .dhan import DhanBroker
 
 class CustomBroker(DhanBroker):
     name = "custom"
-    display_name = "Custom broker"
+    display_name = "Custom"
     config_fields = ({"name": "base_url", "label": "Broker URL", "env": "CUSTOM_BROKER_URL", "kind": "url"},
                      {"name": "client_id", "label": "Client ID", "env": "CUSTOM_CLIENT_ID"})
     auth_kinds = ("oauth",)
@@ -25,7 +25,7 @@ class CustomBroker(DhanBroker):
     verify_requires_login = True  # the key is only proven by completing a login
     supports_super_orders = False
     supports_postback = False
-    token_msg = "Custom broker login missing/expired - log in again from the broker credentials section"
+    token_msg = "Custom login missing/expired - log in again from the broker credentials section"
     instrument_file = "custom-instruments.json"
 
     def __init__(self, config=None, token_provider=None):
@@ -81,3 +81,13 @@ class CustomBroker(DhanBroker):
                 return json.load(f)
         except (OSError, ValueError):
             return []
+
+    def load_index_options(self, cache_dir, underlying="NIFTY"):
+        """The broker's own option contracts (GET /instruments/options?underlying=NIFTY, a JSON list)."""
+        try:
+            r = requests.get(self.url + "/instruments/options", params={"underlying": underlying}, timeout=10)
+            r.raise_for_status()
+            rows = r.json()
+        except (requests.RequestException, ValueError):
+            return []
+        return rows if isinstance(rows, list) else []

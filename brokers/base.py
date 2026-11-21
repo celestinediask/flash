@@ -7,7 +7,7 @@ so nothing outside ``brokers/`` knows a broker's field names.
 Neutral schema (all keys snake_case)
   status    : PENDING | PARTIAL | FILLED | CANCELLED | REJECTED
   side      : BUY | SELL;  order_type: MARKET | LIMIT;  product: CNC | INTRADAY | MARGIN | MTF
-  exchange  : NSE_EQ | BSE_EQ
+  exchange  : NSE_EQ | BSE_EQ | NSE_FNO (index options)
   funds     : {available}
   position  : {symbol, security_id, exchange, product, net_qty, buy_qty, sell_qty, buy_avg, sell_avg,
                avg_price, realized_pnl, unrealized_pnl, last_price}   (last_price may be None)
@@ -17,6 +17,7 @@ Neutral schema (all keys snake_case)
   super order: {order_id, legs: [{leg, status}]}  (only legs that can still be cancelled)
   place/cancel result: {order_id, status}
   instrument: {symbol, name, security_id, exchange, tick}
+  option    : {symbol, security_id, exchange: NSE_FNO, expiry: YYYY-MM-DD, strike, opt: CE | PE, lot, tick}
   errors    : {error: str}; if the credentials were rejected also {token_invalid: True, detail: str}
 """
 import os
@@ -110,6 +111,17 @@ class Broker(ABC):
     def load_instruments(self, cache_dir, refresh=False):
         """Return a list of instrument dicts (see module docstring). Download a fresh master only when
         `refresh` is true; otherwise use the saved copy, or return [] if none exists."""
+
+    # Optional: index options (Nifty). A broker that offers them sets supports_options and implements both methods.
+    supports_options = False
+
+    def load_index_options(self, cache_dir, underlying="NIFTY"):
+        """Unexpired option contracts of an index (see the `option` schema); [] when unavailable."""
+        return []
+
+    def ltp(self, exchange, security_id):
+        """Last traded price of one instrument: (200, {"price": float}) or (code, {"error": str})."""
+        return 501, {"error": "last traded price not supported by this broker"}
 
     # Optional: bracket/super orders.
     supports_super_orders = False

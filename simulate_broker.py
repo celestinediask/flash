@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Broker simulator: a fake broker on localhost, for trying order placement, rejections, stuck orders, partial fills, P&L
-and API failures without a real broker or real money. The app lists it as "Custom broker" in Brokers -> Add; the app does not know it is a simulator.
+and API failures without a real broker or real money. The app lists it as "Custom" in Brokers -> Add; the app does not know it is a simulator.
 
 Use it
   1. ./simulate_broker.py            prints the broker URL, client ID, app name, API key and API secret, and the redirect URL
-  2. In the app: Brokers -> + -> Custom broker. Enter the broker URL and client ID (Settings) and the app name, API key and secret,
+  2. In the app: Brokers -> + -> Custom. Enter the broker URL and client ID (Settings) and the app name, API key and secret,
      Save, then Log in (a simulator page opens: Approve it) and the app verifies the login. Only after that is the
      broker added to your list. Then switch the API key login on, make it the active broker, and press
      Settings -> Instrument list -> Download (the simulator's 15 stocks).
   3. Send alerts with ./simulate_alert.py to a LIVE webhook, with Trading enabled in Settings (the orders are fake).
 
-Quotes still come from Yahoo Finance, not from here. Type commands here while it runs (help lists them):
+It also offers Nifty options (GET /instruments/options, Dhan's POST /marketfeed/ltp) for hooks set to "Nifty options".
+Quotes for stocks and the Nifty spot still come from Yahoo Finance, not from here. Type commands here while it runs (help lists them):
   mode mixed|fill|reject|pending|partial|chaos   how new orders behave (default mixed)
   expire                                         end the login: every call fails as "token expired" until you log in again
   fill ID|all   cancel-all   funds N   latency MIN MAX   reset   status   orders   quit
@@ -40,6 +41,30 @@ STOCKS = [("RELIANCE", "Reliance Industries Ltd", "2885", 2915.40), ("TCS", "Tat
           ("MARUTI", "Maruti Suzuki India Ltd", "10999", 12480.00), ("SUNPHARMA", "Sun Pharmaceutical Industries Ltd", "3351", 1710.20),
           ("ONGC", "Oil & Natural Gas Corporation Ltd", "2475", 262.35), ("NTPC", "NTPC Ltd", "11630", 365.55)]
 BY_ID = {s[2]: s for s in STOCKS}
+# Nifty index options, for trying the options hooks: CE/PE at every 50 points, the next two Thursdays. The simulated spot is
+# fixed; premiums are intrinsic value + a flat 90 and then random-walk like the stock prices. (The app takes the Nifty spot from Yahoo.)
+NIFTY_SPOT, LOT = 24500.0, 65
+
+
+def _option_rows():
+    from datetime import date, timedelta
+    d = date.today()
+    d += timedelta(days=(3 - d.weekday()) % 7)  # next Thursday, today included
+    rows, sid = [], 900000
+    for expiry in (d, d + timedelta(days=7)):
+        for strike in range(15000, 35001, 50):
+            for opt in ("CE", "PE"):
+                sid += 1
+                intrinsic = max(NIFTY_SPOT - strike, 0) if opt == "CE" else max(strike - NIFTY_SPOT, 0)
+                rows.append({"symbol": f"NIFTY-{expiry:%b%Y}-{strike}-{opt}", "name": f"NIFTY {expiry:%d %b} {strike} {opt}", "security_id": str(sid),
+                             "exchange": "NSE_FNO", "expiry": expiry.isoformat(), "strike": float(strike), "opt": opt, "lot": LOT, "tick": 0.05,
+                             "base": round(intrinsic + 90, 2)})
+    return rows
+
+
+OPTIONS = _option_rows()
+OPT_BY_ID = {r["security_id"]: (r["symbol"], r["name"], r["security_id"], r["base"]) for r in OPTIONS}
+INSTR = {**BY_ID, **OPT_BY_ID}  # every tradable security id -> (symbol, name, id, base price)
 # how a new MARKET order ends: fill / reject / stay pending / fill partly; chaos also breaks API calls
 MODES = {"mixed": (.78, .08, .08, .06), "fill": (1, 0, 0, 0), "reject": (0, 1, 0, 0), "pending": (0, 0, 1, 0),
          "partial": (0, 0, 0, 1), "chaos": (.55, .1, .1, .1)}
@@ -64,7 +89,7 @@ class Sim:
         with self.lock:
             self.orders, self.trades, self.pos, self.n = {}, [], {}, 0
             self.balance = 100000.0
-            self.ltp = {s[2]: s[3] for s in STOCKS}
+            self.ltp = {i: v[3] for i, v in INSTR.items()}
 
     def load_tokens(self):
         try:
@@ -118,7 +143,7 @@ class Sim:
     def place(self, b):
         with self.lock:
             sid = str(b.get("securityId", ""))
-            if sid not in BY_ID or not b.get("quantity") or int(b["quantity"]) < 1:
+            if sid not in INSTR or not b.get("quantity") or int(b["quantity"]) < 1:
                 return 400, {"errorType": "Input_Exception", "errorCode": "DH-905", "errorMessage": "Missing required fields, bad values for parameters"}
             self.client = b.get("dhanClientId") or self.client
             fill, rej, pend, part = MODES[self.mode]
@@ -130,7 +155,7 @@ class Sim:
             o = {"orderId": oid, "dhanClientId": self.client, "correlationId": b.get("correlationId", ""), "orderStatus": "PENDING",
                  "transactionType": b.get("transactionType"), "exchangeSegment": b.get("exchangeSegment", "NSE_EQ"),
                  "productType": b.get("productType"), "orderType": b.get("orderType"), "validity": b.get("validity", "DAY"),
-                 "tradingSymbol": BY_ID[sid][0], "securityId": sid, "quantity": qty, "price": float(b.get("price") or 0),
+                 "tradingSymbol": INSTR[sid][0], "securityId": sid, "quantity": qty, "price": float(b.get("price") or 0),
                  "filledQty": 0, "averageTradedPrice": 0, "createTime": self.now(), "updateTime": self.now(),
                  "omsErrorDescription": "", "fill_at": None, "ref": px}
             need = qty * px * (.2 if o["productType"] in ("INTRADAY", "MARGIN") else 1)
@@ -208,13 +233,13 @@ class Sim:
     def positions(self):
         out = []
         for (sid, prod), p in self.pos.items():
-            sym, last = BY_ID[sid][0], self.price(sid)
+            sym, last = INSTR[sid][0], self.price(sid)
             bavg = p["bv"] / p["bq"] if p["bq"] else 0
             savg = p["sv"] / p["sq"] if p["sq"] else 0
             net = p["bq"] - p["sq"]
             matched = min(p["bq"], p["sq"])
             cost = bavg if net > 0 else savg if net < 0 else 0
-            out.append({"dhanClientId": self.client, "tradingSymbol": sym, "securityId": sid, "exchangeSegment": "NSE_EQ", "productType": prod,
+            out.append({"dhanClientId": self.client, "tradingSymbol": sym, "securityId": sid, "exchangeSegment": p["o"].get("exchangeSegment") or "NSE_EQ", "productType": prod,
                         "netQty": net, "buyQty": p["bq"], "sellQty": p["sq"], "buyAvg": round(bavg, 2), "sellAvg": round(savg, 2),
                         "costPrice": round(cost, 2), "realizedProfit": round(matched * (savg - bavg), 2),
                         "unrealizedProfit": round((last - cost) * net, 2) if net else 0.0})
@@ -312,6 +337,8 @@ class H(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(qs).items()}
         if path0.startswith("/auth/"):
             return self.auth_routes(path0, q)
+        if path0 == "/instruments/options":
+            return self.reply(200, [{k: v for k, v in r.items() if k not in ("base", "name")} for r in OPTIONS if r["symbol"].startswith(q.get("underlying", "NIFTY") + "-")])
         if path0 == "/instruments":
             return self.reply(200, [{"symbol": s[0], "name": s[1], "security_id": s[2], "exchange": "NSE_EQ", "tick": 0.05} for s in STOCKS])
         tok = self.headers.get("access-token")
@@ -348,6 +375,9 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(*sim.cancel(m[1]))
             if self.command == "GET" and path == "/positions":
                 return self.reply(200, sim.positions())
+            if self.command == "POST" and path == "/marketfeed/ltp":  # Dhan's last-traded-price call
+                data = {seg: {str(i): {"last_price": sim.price(str(i))} for i in ids if str(i) in INSTR} for seg, ids in body.items()} if isinstance(body, dict) else {}
+                return self.reply(200, {"data": data, "status": "success"})
             if self.command == "GET" and path == "/fundlimit":
                 return self.reply(200, {"dhanClientId": sim.client, "availabelBalance": round(sim.balance, 2), "sodLimit": 100000.0, "utilizedAmount": round(100000 - sim.balance, 2)})
             if self.command == "GET" and (path == "/trades" or path.startswith("/trades/")):
@@ -427,7 +457,7 @@ def main():
     srv.daemon_threads = True
     print(f"""Broker simulator on http://127.0.0.1:{a.port}  (orders: {sim.mode})
 
-  Enter these in the app: Brokers -> + -> Custom broker
+  Enter these in the app: Brokers -> + -> Custom
     Broker URL  : http://127.0.0.1:{a.port}
     Client ID   : {ident['client_id']}
     App name    : {ident['app_name']}

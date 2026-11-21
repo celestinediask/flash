@@ -8,10 +8,12 @@ import os
 
 from .base import Broker, BrokerError, OPEN_STATUSES  # noqa: F401
 from .dhan import DhanBroker
+from .dhan_sandbox import DhanSandboxBroker
 from .kite import KiteBroker
 from .custom import CustomBroker
 
-REGISTRY = {DhanBroker.name: DhanBroker, KiteBroker.name: KiteBroker, CustomBroker.name: CustomBroker}
+REGISTRY = {DhanBroker.name: DhanBroker, DhanSandboxBroker.name: DhanSandboxBroker, KiteBroker.name: KiteBroker,
+            CustomBroker.name: CustomBroker}
 
 
 def load_saved_config(root, name):

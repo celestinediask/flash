@@ -72,6 +72,7 @@ class DhanBroker(Broker):
     oauth_help = "Give the redirect URL (and the postback URL) to Dhan when you generate the API key."
     supports_super_orders = True
     supports_postback = True
+    supports_options = True
     instrument_file = "scrip-master.csv"
     token_msg = TOKEN_MSG
 
@@ -192,6 +193,35 @@ class DhanBroker(Broker):
                         "tick": float(r["SEM_TICK_SIZE"] or 0) / 100 or 0.05,  # master lists tick in paise
                     })
         return rows
+
+    def load_index_options(self, cache_dir, underlying="NIFTY"):
+        """Unexpired `underlying` index option contracts from the saved instrument master (NSE F&O, OPTIDX)."""
+        path = os.path.join(cache_dir, self.instrument_file)
+        if not os.path.exists(path):
+            return []
+        today, prefix, rows = datetime.datetime.now(IST).strftime("%Y-%m-%d"), underlying + "-", []
+        with open(path, newline="") as f:
+            for r in csv.DictReader(f):
+                if r["SEM_EXM_EXCH_ID"] != "NSE" or r["SEM_SEGMENT"] != "D" or r["SEM_INSTRUMENT_NAME"] != "OPTIDX" \
+                        or not r["SEM_TRADING_SYMBOL"].startswith(prefix) or r["SEM_OPTION_TYPE"] not in ("CE", "PE"):
+                    continue
+                expiry = r["SEM_EXPIRY_DATE"][:10]
+                if expiry < today:
+                    continue
+                rows.append({"symbol": r["SEM_TRADING_SYMBOL"], "security_id": r["SEM_SMST_SECURITY_ID"], "exchange": "NSE_FNO",
+                             "expiry": expiry, "strike": float(r["SEM_STRIKE_PRICE"]), "opt": r["SEM_OPTION_TYPE"],
+                             "lot": int(float(r["SEM_LOT_UNITS"] or 0)), "tick": float(r["SEM_TICK_SIZE"] or 0) / 100 or 0.05})
+        return rows
+
+    def ltp(self, exchange, security_id):
+        code, body = self.request("POST", "/marketfeed/ltp", json={exchange: [int(security_id)]})
+        if code != 200 or not isinstance(body, dict):
+            return code, {"error": _err(body)}
+        try:
+            px = float(body["data"][exchange][str(security_id)]["last_price"])
+        except (KeyError, TypeError, ValueError):
+            return 502, {"error": "no price in the broker's answer"}
+        return (200, {"price": px}) if px > 0 else (502, {"error": "no price in the broker's answer"})
 
     # ---- OAuth-style login (API key + secret) -------------------------------------------------
     def oauth_start(self, api_key, api_secret):
