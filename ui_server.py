@@ -1753,14 +1753,14 @@ def parse_alert(payload):
     return out[:50]
 
 
-def run_auto(payload, hook, body=None):
+def run_auto(payload, hook, webhook_body=None):
     """Handle one alert for `hook`, against the broker the hook is bound to."""
     with use_broker(hook_broker(hook)):
-        return _run_auto(payload, hook, body)
+        return _run_auto(payload, hook, webhook_body)
 
 
-def _run_auto(payload, hook, body=None):
-    """body: the request body exactly as received (kept verbatim in the alert log so the Alerts page can show it as is)."""
+def _run_auto(payload, hook, webhook_body=None):
+    """webhook_body: the request body exactly as received (kept verbatim in the alert log so the Alerts page can show it as is)."""
     rules, scope = hook["rules"], hook_scope(hook)
     symbols = parse_alert(payload)
     alert = {"scan": str(payload.get("scan_name") or payload.get("alert_name") or "")[:80], "symbols": symbols}
@@ -1769,7 +1769,7 @@ def _run_auto(payload, hook, body=None):
 
     def done(status, decisions=(), **kw):
         raw = json.dumps(payload)
-        extra = {} if body is None else {"raw": body if len(body) <= 4000 else body[:4000] + "...(truncated)"}
+        extra = {} if webhook_body is None else {"raw": webhook_body if len(webhook_body) <= 4000 else webhook_body[:4000] + "...(truncated)"}
         auto_log(event="alert", webhook=hook["name"], status=status, mode=rules["mode"], decisions=list(decisions),
                  payload=payload if len(raw) <= 4000 else raw[:4000] + "...(truncated)", **extra, **alert, **kw)
         return {"status": status, "mode": rules["mode"], "decisions": list(decisions), **kw}

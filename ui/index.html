@@ -260,7 +260,7 @@
   #hookEdit { align-items: center; padding: 16px; box-sizing: border-box; }  /* a centred window, like the JSON and performance windows */
   #hookEdit .sheet { max-height: 100%; border: 1px solid var(--bd); border-radius: 16px; }
   #jsonModal.small .sheet { height: auto; }
-  #jsonPre[data-tone="ok"] { color: var(--pos); } #jsonPre[data-tone="bad"] { color: var(--neg); } #jsonPre[data-tone="neu"] { color: var(--warn); }  /* same colours as the symbol chips */
+  #jsonPre[data-tone="ok"] { color: var(--pos); } #jsonPre[data-tone="bad"] { color: var(--neg); } #jsonPre[data-tone="neu"] { color: var(--orn); } #jsonPre[data-tone="paper"] { color: var(--warn); }  /* same colours as the symbol chips */
   #jsonModal.small #jsonPre { flex: none; font-size: 14px; word-break: normal; overflow-wrap: anywhere; }
   #jsonModal .sheet { height: min(480px, 80%); max-height: none; border: 1px solid var(--bd); border-radius: 16px; padding-bottom: 16px; overflow: hidden; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -271,7 +271,8 @@
   .chip[role="button"]:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   .chip-ok { color: var(--pos); }
   .chip-bad { color: var(--neg); }
-  .chip-neu { color: var(--warn); }
+  .chip-neu { color: var(--orn); }
+  .chip-paper { color: var(--warn); }
   .chip i { color: inherit; opacity: .75; }
   .chip i { font-style: normal; font-weight: 400; }
   .urlrow { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 12px; border-radius: 8px; background: var(--sf2); font-size: 12px; color: var(--mut); }
@@ -1133,9 +1134,9 @@ async function loadAutoLog() { const day = $("logDay").value; const r = await ap
   for (const e of r.data) { const it = logEntry(e); logItems.push(it); t.append(it.el); }
   applyLogFilter(); paintAlerts(r.data); initialLoad = false; }
 const symDecision = (e, sym) => (e.decisions || []).find(x => String(x.symbol).toUpperCase() === String(sym).toUpperCase()) || (e.decisions || []).find(x => x.option);  // a Nifty option alert has one decision for the whole alert
-function symOutcome(e, sym) {  // "ok" placed (or paper-placed), "bad" rejected / alert blocked, "neu" skipped, stopped or ignored
+function symOutcome(e, sym) {  // "ok" placed, "paper" paper-placed, "bad" rejected / alert blocked, "neu" skipped, stopped or ignored
   const d = symDecision(e, sym);
-  if (d) { const a = String(d.action); return a === "PLACED" || /^(DEMO|DRY)/.test(a) ? "ok" : a === "REJECTED" ? "bad" : "neu"; }
+  if (d) { const a = String(d.action); return a === "PLACED" ? "ok" : /^(DEMO|DRY)/.test(a) ? "paper" : a === "REJECTED" ? "bad" : "neu"; }
   return /^blocked/.test(e.status || "") ? "bad" : "neu"; }
 function symStatus(e, sym) {  // the order status of one symbol of one alert, in plain words; not placed: with the reason
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -1165,7 +1166,7 @@ function paintAlerts(data) {  // alerts received (newest first), each with its r
   t.append(row(["Time", "Webhook", "", "JSON"], "th"));
   for (const e of al) {
     const jb = document.createElement("button"); jb.textContent = "JSON"; jb.style.setProperty("padding", "8px 9px", "important"); jb.style.fontSize = "9px"; jb.style.lineHeight = "1.3"; jb.style.minHeight = "0"; jb.style.borderRadius = "5px";
-    jb.onclick = () => e.raw !== undefined ? showBox("Webhook JSON", e.raw, true)  // exactly as received
+    jb.onclick = () => typeof e.raw === "string" ? showBox("Webhook JSON", (() => { try { return JSON.stringify(JSON.parse(e.raw), null, 2); } catch { return e.raw; } })())  // exactly as received (older alerts stored the broker reply here instead: those fall back to the logged payload)
       : showBox("Webhook JSON", (e.payload !== undefined ? "" : "(webhook JSON not recorded for this alert; showing what was logged)\n") +
         JSON.stringify(e.payload !== undefined ? e.payload : {scan: e.scan, symbols: e.symbols}, null, 2));
     const tr = row([new Date(e.ts * 1000).toLocaleTimeString(), e.webhook || "Default", alertSymbols(e), jb]); t.append(tr); } }
