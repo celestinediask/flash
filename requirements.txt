@@ -2,3 +2,4 @@ requests
 python-dotenv
 flask
 waitress
+websocket-client

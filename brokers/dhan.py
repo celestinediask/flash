@@ -215,6 +215,9 @@ class DhanBroker(Broker):
 
     def ltp(self, exchange, security_id):
         code, body = self.request("POST", "/marketfeed/ltp", json={exchange: [int(security_id)]})
+        if code == 429:  # Dhan allows about one LTP call a second: wait a moment and try once more
+            time.sleep(1.1)
+            code, body = self.request("POST", "/marketfeed/ltp", json={exchange: [int(security_id)]})
         if code != 200 or not isinstance(body, dict):
             return code, {"error": _err(body)}
         try:

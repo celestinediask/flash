@@ -29,6 +29,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 from brokers import OPEN_STATUSES, REGISTRY, BrokerError, available, get_broker, load_saved_config
+from brokers.dhan_feed import DhanFeed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(HERE, ".env"))
@@ -134,28 +135,7 @@ def load_scrips(refresh=False):
     _nse.update({r['symbol']: r for r in rows if r['exchange'] == 'NSE_EQ'})
 
 
-_quotes = {}  # (symbol, exchange) -> (fetched_at, quote)
 MAX_QUOTE_AGE = 120  # seconds; older quotes (e.g. delayed BSE data) are not trusted for sizing
-
-
-def get_quote(symbol, exchange):
-    """Free Yahoo Finance quote (unofficial, no SLA). Returns {price, age} or None."""
-    key = (symbol, exchange)
-    hit = _quotes.get(key)
-    if hit and time.time() - hit[0] < 2:
-        return hit[1]
-    ysym = urllib.parse.quote(symbol if exchange == "INDEX" else symbol + (".NS" if exchange == "NSE_EQ" else ".BO"), safe="")
-    try:
-        r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{ysym}?interval=1m&range=1d",
-                         headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
-        m = r.json()["chart"]["result"][0]["meta"]
-        q = {"price": float(m["regularMarketPrice"]), "age": max(0, int(time.time()) - int(m["regularMarketTime"]))}
-        if not q["price"] > 0:
-            return None
-    except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
-        return None
-    _quotes[key] = (time.time(), q)
-    return q
 
 
 def bad(msg, code=400):
@@ -486,7 +466,6 @@ def delete_account():
         _active = _initial_broker()
         write_private(ACCOUNT_FILE, {"hash": None})  # no account until a new one is created
         _clear_secrets()
-        _quotes.clear()
         for cls in REGISTRY.values():
             try:
                 os.remove(os.path.join(HERE, cls.instrument_file))  # may be stale; a new account downloads its own
@@ -556,10 +535,10 @@ def quote():
     scrip = next((x for x in _scrips if x["security_id"] == sid and x["exchange"] == exch), None)
     if not scrip:
         return bad("unknown symbol")
-    q = get_quote(scrip["symbol"], exch)
+    q = get_ltp(exch, sid)
     if not q:
         return bad("quote unavailable", 502)
-    return jsonify(**q, stale=q["age"] > MAX_QUOTE_AGE, source="Yahoo Finance")
+    return jsonify(**q, stale=q["age"] > MAX_QUOTE_AGE, source="Dhan live feed")
 
 
 def write_private(path, obj):  # caller holds _lock
@@ -1152,6 +1131,15 @@ def _notices(today, posmap):
     return out
 
 
+def hook_held(hook, pos):
+    """The positions in `pos` that this webhook itself opened today (its placed entries), so another webhook's
+    position does not count against this one's max positions. Paper positions are counted separately."""
+    today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+    own = {d.get("symbol") for e in _read_auto_log(today) if e.get("webhook") == hook["name"]
+           for d in e.get("decisions", []) if d.get("action") == "PLACED"}
+    return {p["symbol"] for p in pos if p.get("net_qty") and p["symbol"] in own}
+
+
 def _limits(today, posmap):
     """Progress of each enabled webhook's daily limits, for the Home bars: {name, bars: [{label, used, max, money}]}.
     `max` includes anything added for today. The broker-based bars (positions, loss) are left out when the webhook's
@@ -1162,7 +1150,7 @@ def _limits(today, posmap):
         if not r["enabled"]:
             continue
         pos = _hook_pos(posmap, h)
-        held = len({p["symbol"] for p in pos if p.get("net_qty")}) if pos is not None else 0
+        held = len(hook_held(h, pos)) if pos is not None else 0
         lost = max(0.0, -sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)) if pos is not None else 0.0
         st = auto_state(today, h)
 
@@ -1277,7 +1265,7 @@ def build_order(d):
     if otype == "LIMIT":
         ref = price
     else:
-        q = get_quote(scrip["symbol"], exch)
+        q = get_ltp(exch, scrip["security_id"])
         if q and q["age"] <= MAX_QUOTE_AGE:
             live = ref = q["price"]  # trust the server's own fresh quote over the client's number
         else:
@@ -1603,11 +1591,12 @@ def paper_open_symbols(hook):
 
 
 def paper_quote(t):
-    """Current price of a paper trade's instrument: the broker's LTP for options, Yahoo for stocks."""
+    """Current price of a paper trade's instrument from the Dhan live feed."""
     if t.get("exchange") == "NSE_FNO":
         with use_broker(get_instance(t["broker"]) if t.get("broker") else None):  # the broker the trade was priced on
             return get_ltp(t["exchange"], t["security_id"])
-    return get_quote(t["symbol"], "NSE_EQ")
+    sc = nse_map().get(t["symbol"])
+    return get_ltp(sc["exchange"], sc["security_id"]) if sc else None
 
 
 def paper_open(hook, d, side, tick, now):
@@ -1701,8 +1690,24 @@ def option_chain(now):
     return c["rows"]
 
 
+_feeds = {}
+
+
+def dhan_feed():
+    """The Dhan live market feed of the account in the current context, or None for other brokers."""
+    b = getattr(_ctx, "b", None) or _active
+    if b.name != "dhan" or not getattr(b, "client_id", None):
+        return None
+    if b.client_id not in _feeds:
+        _feeds[b.client_id] = DhanFeed(b.client_id, b.token_provider)
+    return _feeds[b.client_id]
+
+
 def get_ltp(exchange, security_id):
-    """The broker's last traded price as a quote {price, age}, or None. Cached for a second (brokers rate-limit this call)."""
+    """The last traded price as a quote {price, age}, or None. Dhan: from the live market feed (WebSocket), no REST call."""
+    feed = dhan_feed()
+    if feed is not None:
+        return feed.quote(exchange, str(security_id))
     key = (broker.name, exchange, str(security_id))
     hit = _ltp_cache.get(key)
     if hit and time.time() - hit[0] < 1:
@@ -1723,7 +1728,7 @@ def pick_option(rules, now):
     rows = option_chain(now)
     if not rows:
         return None, "no Nifty option contracts (download the broker's instrument list, or this broker has none)"
-    q = get_quote("^NSEI", "INDEX")
+    q = get_ltp("IDX_I", "13")  # Nifty 50 index from the Dhan feed
     if not q or q["age"] > 300:
         return None, "no live Nifty price (quote fetch failed)"
     today = now.strftime("%Y-%m-%d")
@@ -1793,7 +1798,7 @@ def _run_auto(payload, hook, webhook_body=None):
             return done(f"blocked: positions unavailable ({code})")
     except requests.RequestException as e:
         return done(f"blocked: positions unavailable ({e})")
-    held = {p["symbol"] for p in pos if p.get("net_qty")}
+    held = hook_held(hook, pos)
     if not live:
         held |= paper_open_symbols(hook)  # virtual positions count against max positions / duplicates
     pnl = sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)
@@ -1817,11 +1822,11 @@ def _run_auto(payload, hook, webhook_body=None):
             break
         max_pos = day_limit(rules, state, "positions")
         if len(held) >= max_pos:
-            decisions.append({"symbol": sym, "action": "stop", "reason": f"max positions ({max_pos}) reached"})
+            decisions.append({"symbol": sym, "action": "stop", "reason": f"max positions ({max_pos}) reached", **({"option": True} if option else {})})
             break
         max_trades, max_capital = day_limits(rules, state)
         if state["trades"] >= max_trades:
-            decisions.append({"symbol": sym, "action": "stop", "reason": f"max daily trades ({max_trades}) reached"})
+            decisions.append({"symbol": sym, "action": "stop", "reason": f"max daily trades ({max_trades}) reached", **({"option": True} if option else {})})
             break
 
         def skip(reason):
@@ -1838,7 +1843,7 @@ def _run_auto(payload, hook, webhook_body=None):
         if last and time.time() - last < rules["cooldown_minutes"] * 60:
             skip(f"cooldown ({rules['cooldown_minutes']} min)")
             continue
-        q = get_ltp(sc["exchange"], sc["security_id"]) if option else get_quote(sym, "NSE_EQ")
+        q = get_ltp(sc["exchange"], sc["security_id"])
         if not q:  # an old quote (e.g. market closed) is still used for sizing; only a missing one skips
             skip("no live price (quote fetch failed)")
             continue
@@ -2235,6 +2240,7 @@ def alert(secret):
 def _hook_json(h, today):
     st = auto_state(today, h)
     return {"id": h["id"], "name": h["name"], "url": f"{request.host_url}alert/{h['secret']}", "rules": h["rules"],
+            "resets": int(h.get("resets", 0)),
             "today": {"trades": st["trades"], "capital": round(st["capital"], 2), "exit_done": bool(st.get("exit_done")),
                       "max_trades": day_limit(h["rules"], st, "trades"), "max_capital": day_limit(h["rules"], st, "capital")}}
 
@@ -2491,6 +2497,11 @@ def reset_limits(hid):
             for k in [k for k in st if k.startswith("extra_")]:
                 del st[k]
             db.set_state(hook_scope(h), st)
+        raw = read_json(HOOKS_FILE).get("hooks") or []  # count the reset on the saved hook
+        for x in raw:
+            if x["id"] == hid:
+                x["resets"] = int(x.get("resets", 0)) + 1
+        save_hooks(raw)
     audit("webhook_limits_reset", id=hid, name=h["name"], was=was, ip=request.remote_addr)
     return jsonify(_hook_json(h, datetime.datetime.now(IST).strftime("%Y-%m-%d")))
 

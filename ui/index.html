@@ -293,7 +293,8 @@
   /* logs: the stored records as they are, one JSON object per line */
   .logbar { margin-bottom: 6px; }
   .logtxt { font: 12px/1.55 ui-monospace, Menlo, monospace; }
-  .logline { display: block; padding: 5px 2px; overflow-wrap: anywhere; }
+  .logline { display: block; position: relative; padding: 5px 2px 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--bd); margin-bottom: 6px; }
+  .logline .logtime { position: absolute; top: 5px; right: 2px; font-size: 11px; opacity: .7; white-space: nowrap; }
   .logline .k { color: var(--jk); } .logline .s { color: var(--jstr); } .logline .n { color: var(--jn); } .logline .b { color: var(--jb); }
   .logline.hl { outline: 2px solid transparent; outline-offset: -1px; animation: hl 1s ease-in-out 5; }
   .logline.hl-ok { --hl: var(--pos); } .logline.hl-bad { --hl: var(--neg); } .logline.hl-neu { --hl: var(--warn); }
@@ -887,8 +888,8 @@ function fillHookBrokers(keep) {  // the webhook window's Broker choice: "" = wh
 async function loadPositions() { const r = await api("positions" + bq()); const t = $("positions"); t.textContent = "";
   if (!shown($("positionsMsg"), r)) return;
   t.append(row(["Symbol", "Mode", "Product", "Net qty", "Buy avg", "Sell avg", "Realized", "Unrealized", "P&L %"], "th"));
-  for (const p of r.data) {  // % = total P&L over the capital traded (the larger of bought / sold value)
-    const base = Math.max(p.buy_avg * p.buy_qty, p.sell_avg * p.sell_qty), pl = p.realized_pnl + p.unrealized_pnl;
+  for (const p of r.data) {  // % = total P&L over the entry value: what was bought, or sold first for a short (not the larger side, which inflates gains)
+    const base = p.buy_qty > 0 ? p.buy_avg * p.buy_qty : p.sell_avg * p.sell_qty, pl = p.realized_pnl + p.unrealized_pnl;
     const pct = base > 0 ? (pl / base * 100).toFixed(2) + "%" : "";
     const tr = row([p.symbol, modeTag(p), p.product, p.net_qty, p.buy_avg, p.sell_avg, p.realized_pnl, p.unrealized_pnl, pnlCell(pct, p)]);
     for (const i of [6, 7]) { const v = i === 6 ? p.realized_pnl : p.unrealized_pnl; tr.children[i].style.color = v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : ""; }  // Realized and Unrealized: green profit, red loss
@@ -985,7 +986,7 @@ async function resetHook(h) { if (!confirm(`Reset today's limits for "${h.name}"
   const r = await api("webhooks/" + h.id + "/reset", {}); if (!r.ok) return msg($("hookMsg"), r.data.error || "failed", false); loadAuto(); }
 function renderHooks() { const t = $("hookTable"); t.textContent = "";
   if (!hooks.length) { t.textContent = "No webhooks yet. Use + to add one."; return; }
-  t.append(row(["Name", "Status", "Mode", "Side", "Broker", "Trades", "Value (₹)", ""], "th"));
+  t.append(row(["Name", "Status", "Mode", "Side", "Broker", "Trades", "Resets", "Value (₹)", ""], "th"));
   for (const h of hooks) {
     const u = document.createElement("span"); u.hidden = true; u.id = "hu_" + h.id; u.textContent = h.url;
     const cp = document.createElement("button"); cp.className = "copy ibtn"; cp.dataset.src = u.id; cp.title = "Copy webhook URL"; cp.setAttribute("aria-label", "Copy webhook URL"); cp.innerHTML = COPY_SVG;
@@ -993,7 +994,7 @@ function renderHooks() { const t = $("hookTable"); t.textContent = "";
     const sw = document.createElement("button"); sw.className = "sw"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(h.rules.enabled));
     sw.title = h.rules.enabled ? "Turn off" : "Turn on"; sw.setAttribute("aria-label", sw.title + " " + h.name); sw.onclick = () => toggleHook(h);
     acts.append(u, cp, iconBtn(RESET_SVG, "Reset today's limits", "", () => resetHook(h)), iconBtn(CHART_SVG, "Performance", "", () => openPerf(h)), iconBtn(PENCIL_SVG, "Edit", "", () => editHook(h.id)), iconBtn(TRASH_SVG, "Delete", "del", () => delHook(h.id)));
-    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", h.rules.instrument === "nifty_option" ? (h.rules.side === "BUY" ? "NIFTY CALL" : "NIFTY PUT") : h.rules.side, brokerLabel(h.rules.broker), String(h.today.trades), String(h.today.capital), acts]);
+    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", h.rules.instrument === "nifty_option" ? (h.rules.side === "BUY" ? "NIFTY CALL" : "NIFTY PUT") : h.rules.side, brokerLabel(h.rules.broker), String(h.today.trades), String(h.resets || 0), String(h.today.capital), acts]);
     tr.append(sw);  // sits in the card's top-right corner (see CSS)
     tr.children[1].dataset.s = hs.s; tr.children[1].title = "Webhook status";
     if (h.id === hookId) tr.classList.add("sel"); t.append(tr); } }
@@ -1105,9 +1106,10 @@ function alertInfo(e) {  // "Alert" plus why it stopped short, in plain words (t
       : /exceeds capital per stock/.test(r) ? "Price exceeds capital per stock" : ""; if (t && !notes.includes(t)) notes.push(t); }
   return notes.length ? "Alert: " + notes.join("; ") : "Alert"; }
 let logItems = [];  // [{el, raw}] of the day shown, in order
-function logEntry(e) {  // one entry as one line: the stored record, as is (compact JSON, coloured)
+function logEntry(e) {  // one entry: the stored record, indented and coloured
   const raw = JSON.stringify(e), el = document.createElement("div"); el.className = "logline";
-  paintJson(el, raw); markRow(el, e);
+  paintJson(el, JSON.stringify(e, null, 2)); el.style.whiteSpace = "pre-wrap"; markRow(el, e);  // shown indented; the search box matches the compact text (raw)
+  if (e.ts) { const t = document.createElement("span"); t.className = "logtime"; t.textContent = new Date(e.ts * 1000).toLocaleTimeString(); el.append(t); }
   return {el, raw}; }
 function applyLogFilter() {  // the search box narrows the lines shown (no new request)
   const q = $("logSearch").value.trim().toLowerCase(); let shown = 0;
