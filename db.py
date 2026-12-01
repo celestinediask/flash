@@ -148,6 +148,12 @@ def add_audit(event, **kw):
     conn().execute("INSERT INTO audit(ts, event, data) VALUES (?,?,?)", (rec["ts"], event, json.dumps(rec)))
 
 
+def resets_today(hook_id, start_ts):
+    """How many times a webhook's limits were reset since `start_ts` (the start of today, IST)."""
+    return sum(1 for (x,) in conn().execute("SELECT data FROM audit WHERE event='webhook_limits_reset' AND ts>=?", (start_ts,))
+               if json.loads(x).get("id") == hook_id)
+
+
 def add_auto_log(**kw):
     rec = {"ts": time.time(), **kw}
     conn().execute("INSERT INTO auto_log(ts, day, data) VALUES (?,?,?)", (rec["ts"], day_of(rec["ts"]), json.dumps(rec)))

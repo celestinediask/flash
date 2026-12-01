@@ -226,7 +226,6 @@
   .racts .copy.done { color: var(--pos); }  /* copied: the tick turns green (beats the rule above) */
   #hookEdit .sheet { background: var(--sf); }  /* the grey card colour, like the main pages' cards, so the inputs (--in) sit inset instead of blending into a near-black sheet */
   .racts svg, .brow .ibtn svg { width: 16px; height: 16px; }
-  #positions td[data-label="Product"] { grid-column: 1; }  /* stays on row 2 even when P&L % is blank */
 
   /* place order */
   #results { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; max-height: 280px; overflow: auto; background: var(--sf); border: 1px solid var(--bd); border-radius: 8px; }
@@ -871,7 +870,7 @@ function exitBtn(p) { if (!p.net_qty) return "";
     b.disabled = true; const c = await api("position/exit", paper ? {mode: "paper", id: p.id} : {mode: "live", symbol: p.symbol, product: p.product, broker: viewBroker});
     msg($("positionsMsg"), JSON.stringify(c.data), c.ok); loadPositions(); };
   return b; }
-function modeTag(x) { const s = document.createElement("span"); const paper = x.mode === "paper"; s.textContent = paper ? "Paper" : "Live"; if (paper) s.style.color = "var(--warn)"; return s; }
+function modeTag(x) { const s = document.createElement("span"); const paper = x.mode === "paper"; s.textContent = paper ? "Paper" : "Live"; return s; }
 const bq = () => viewBroker ? "?broker=" + encodeURIComponent(viewBroker) : "";
 function paintBrokerPickers() {  // a Positions / Orders page switch between listed brokers (hidden while there is only one)
   for (const id of ["posBroker", "ordBroker"]) { const sel = $(id); sel.textContent = ""; sel.classList.toggle("hidden", addedBrokers.length < 2);
@@ -887,12 +886,12 @@ function fillHookBrokers(keep) {  // the webhook window's Broker choice: "" = wh
   sel.value = cur; }
 async function loadPositions() { const r = await api("positions" + bq()); const t = $("positions"); t.textContent = "";
   if (!shown($("positionsMsg"), r)) return;
-  t.append(row(["Symbol", "Mode", "Product", "Net qty", "Buy avg", "Sell avg", "Realized", "Unrealized", "P&L %"], "th"));
+  t.append(row(["Alert", "Symbol", "Mode", "Value", "P&L", "P&L %"], "th"));
   for (const p of r.data) {  // % = total P&L over the entry value: what was bought, or sold first for a short (not the larger side, which inflates gains)
     const base = p.buy_qty > 0 ? p.buy_avg * p.buy_qty : p.sell_avg * p.sell_qty, pl = p.realized_pnl + p.unrealized_pnl;
     const pct = base > 0 ? (pl / base * 100).toFixed(2) + "%" : "";
-    const tr = row([p.symbol, modeTag(p), p.product, p.net_qty, p.buy_avg, p.sell_avg, p.realized_pnl, p.unrealized_pnl, pnlCell(pct, p)]);
-    for (const i of [6, 7]) { const v = i === 6 ? p.realized_pnl : p.unrealized_pnl; tr.children[i].style.color = v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : ""; }  // Realized and Unrealized: green profit, red loss
+    const tr = row([p.alert || "-", p.symbol, modeTag(p), base > 0 ? base.toFixed(2) : "", pl.toFixed(2), pnlCell(pct, p)]);
+    tr.children[4].style.color = pl > 0 ? "var(--pos)" : pl < 0 ? "var(--neg)" : "";
     t.append(tr); } }
 async function loadOrders() { const r = await api("orders" + bq()); const t = $("orders"); t.textContent = "";
   if (!shown($("ordersMsg"), r)) return;
@@ -986,7 +985,7 @@ async function resetHook(h) { if (!confirm(`Reset today's limits for "${h.name}"
   const r = await api("webhooks/" + h.id + "/reset", {}); if (!r.ok) return msg($("hookMsg"), r.data.error || "failed", false); loadAuto(); }
 function renderHooks() { const t = $("hookTable"); t.textContent = "";
   if (!hooks.length) { t.textContent = "No webhooks yet. Use + to add one."; return; }
-  t.append(row(["Name", "Status", "Mode", "Side", "Broker", "Trades", "Resets", "Value (₹)", ""], "th"));
+  t.append(row(["Name", "Status", "Mode", "Alerts", "P&L %", "Resets", "Trades", "P&L", ""], "th"));
   for (const h of hooks) {
     const u = document.createElement("span"); u.hidden = true; u.id = "hu_" + h.id; u.textContent = h.url;
     const cp = document.createElement("button"); cp.className = "copy ibtn"; cp.dataset.src = u.id; cp.title = "Copy webhook URL"; cp.setAttribute("aria-label", "Copy webhook URL"); cp.innerHTML = COPY_SVG;
@@ -994,7 +993,8 @@ function renderHooks() { const t = $("hookTable"); t.textContent = "";
     const sw = document.createElement("button"); sw.className = "sw"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(h.rules.enabled));
     sw.title = h.rules.enabled ? "Turn off" : "Turn on"; sw.setAttribute("aria-label", sw.title + " " + h.name); sw.onclick = () => toggleHook(h);
     acts.append(u, cp, iconBtn(RESET_SVG, "Reset today's limits", "", () => resetHook(h)), iconBtn(CHART_SVG, "Performance", "", () => openPerf(h)), iconBtn(PENCIL_SVG, "Edit", "", () => editHook(h.id)), iconBtn(TRASH_SVG, "Delete", "del", () => delHook(h.id)));
-    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", h.rules.instrument === "nifty_option" ? (h.rules.side === "BUY" ? "NIFTY CALL" : "NIFTY PUT") : h.rules.side, brokerLabel(h.rules.broker), String(h.today.trades), String(h.resets || 0), String(h.today.capital), acts]);
+    const hs = hookStatus(h), tr = row([h.name, hs.text, h.rules.mode === "live" ? "LIVE" : "PAPER", String(h.alerts ?? 0), (h.pnl_pct ?? 0).toFixed(2) + "%", String(h.resets || 0), String(h.today.trades), h.pnl.toFixed(2), acts]);
+    tr.children[4].style.color = tr.children[7].style.color = h.pnl > 0 ? "var(--pos)" : h.pnl < 0 ? "var(--neg)" : "";
     tr.append(sw);  // sits in the card's top-right corner (see CSS)
     tr.children[1].dataset.s = hs.s; tr.children[1].title = "Webhook status";
     if (h.id === hookId) tr.classList.add("sel"); t.append(tr); } }

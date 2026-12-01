@@ -994,7 +994,7 @@ def _paper_position(t):
         px = q["price"] if q else None
     pl = round((1 if long_ else -1) * (px - t["entry"]) * t["qty"], 2) if px else 0.0
     closed = t["status"] == "closed"
-    return {"symbol": t["symbol"], "product": "INTRADAY", "mode": "paper", "id": t["id"],
+    return {"symbol": t["symbol"], "product": "INTRADAY", "mode": "paper", "id": t["id"], "alert": t.get("name", ""),
             "net_qty": 0 if closed else t["qty"] * (1 if long_ else -1),
             "buy_qty": t["qty"] if long_ or closed else 0, "sell_qty": t["qty"] if not long_ or closed else 0,
             "buy_avg": t["entry"] if long_ else (px or 0) if closed else 0,
@@ -1033,7 +1033,13 @@ def positions():
     with use_broker(b):
         code, body = broker.positions()
     if code == 200 and isinstance(body, list):
-        body = [{**p, "mode": "live"} for p in body] + [_paper_position(t) for t in _paper_for(b)]
+        today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+        owner = {}  # symbol -> the alert (webhook) that placed it today
+        for e in _read_auto_log(today):
+            for d in e.get("decisions", []):
+                if d.get("action") == "PLACED" and e.get("webhook"):
+                    owner[d.get("symbol")] = e["webhook"]
+        body = [{**p, "mode": "live", "alert": owner.get(p["symbol"], "")} for p in body] + [_paper_position(t) for t in _paper_for(b)]
     return jsonify(body), code
 
 
@@ -1543,7 +1549,7 @@ def validate_auto(d):
     out["lots"] = (0 if blank_lots else f("lots", 1, 100, int)) if inst == "nifty_option" else int(DEFAULT_AUTO["lots"])
     out["strike_offset"] = f("strike_offset", -10, 10, int) if inst == "nifty_option" else 0
     if inst == "nifty_option" and out["product"] not in ("INTRADAY", "MARGIN"):
-        raise ValueError("Nifty options: product must be INTRADAY or MARGIN")
+        raise ValueError("FnO: product must be INTRADAY or MARGIN")
     return out
 
 
@@ -1669,20 +1675,30 @@ def paper_square_off(hook, now):
 
 
 # ---------- Nifty index options ----------
-# A hook with instrument "nifty_option" trades ONE option per alert, whatever stocks the alert lists: side BUY buys the
-# call (CE), SELL buys the put (PE). The contract is the nearest expiry, strike = ATM (spot rounded to 50) moved
+# A hook with instrument "nifty_option" trades ONE option per alert, on the index the alert names (NIFTY or BANKNIFTY): side BUY buys the
+# call (CE), SELL buys the put (PE). The contract is the nearest expiry, strike = ATM (spot rounded to the index step: 50 NIFTY, 100 BANKNIFTY) moved
 # `strike_offset` steps out of the money (negative = in the money). Quantity = lots x the contract's lot size.
-NIFTY_STEP = 50
+# The index to trade comes from the alert's symbol: underlying -> (Dhan index security id for the spot price, strike step).
+OPTION_INDEXES = {"NIFTY": ("13", 50), "BANKNIFTY": ("25", 100)}
+INDEX_ALIASES = {"NIFTY50": "NIFTY", "NIFTY 50": "NIFTY", "NIFTYBANK": "BANKNIFTY", "NIFTY BANK": "BANKNIFTY"}
+
+
+def alert_index(symbols):
+    """The first index in the alert's symbols that has options here (NIFTY, BANKNIFTY), or None."""
+    for x in symbols:
+        x = INDEX_ALIASES.get(x, x)
+        if x in OPTION_INDEXES:
+            return x
 _opt_cache = {}  # broker name -> {"day", "rows"}
 _ltp_cache = {}  # (broker name, exchange, security_id) -> (fetched_at, quote)
 
 
-def option_chain(now):
-    """The broker's unexpired Nifty option contracts, loaded once a day (an empty answer is not cached)."""
-    day, c = now.strftime("%Y-%m-%d"), _opt_cache.setdefault(broker.name, {"day": None, "rows": []})
+def option_chain(now, underlying="NIFTY"):
+    """The broker's unexpired `underlying` index option contracts, loaded once a day (an empty answer is not cached)."""
+    day, c = now.strftime("%Y-%m-%d"), _opt_cache.setdefault((broker.name, underlying), {"day": None, "rows": []})
     if c["day"] != day or not c["rows"]:
         try:
-            rows = broker.load_index_options(HERE, "NIFTY")
+            rows = broker.load_index_options(HERE, underlying)
         except Exception as e:  # a broker error must not break alert handling
             print("option chain error:", repr(e), flush=True)
             rows = []
@@ -1723,26 +1739,27 @@ def get_ltp(exchange, security_id):
     return q
 
 
-def pick_option(rules, now):
-    """(contract, None) for this hook's rules right now, or (None, reason)."""
-    rows = option_chain(now)
+def pick_option(rules, now, name):
+    """(contract, None) on index `name` for this hook's rules right now, or (None, reason)."""
+    spot_id, step = OPTION_INDEXES[name]
+    rows = option_chain(now, name)
     if not rows:
-        return None, "no Nifty option contracts (download the broker's instrument list, or this broker has none)"
-    q = get_ltp("IDX_I", "13")  # Nifty 50 index from the Dhan feed
+        return None, f"no {name} option contracts (download the broker's instrument list, or this broker has none)"
+    q = get_ltp("IDX_I", spot_id)  # the index spot from the Dhan feed
     if not q or q["age"] > 300:
-        return None, "no live Nifty price (quote fetch failed)"
+        return None, f"no live {name} price (quote fetch failed)"
     today = now.strftime("%Y-%m-%d")
     expiries = sorted({r["expiry"] for r in rows if r["expiry"] >= today})
     if not expiries:
-        return None, "no unexpired Nifty contracts in the instrument list"
+        return None, f"no unexpired {name} contracts in the instrument list"
     call = rules["side"] == "BUY"
-    atm = round(q["price"] / NIFTY_STEP) * NIFTY_STEP
-    strike = atm + (1 if call else -1) * rules["strike_offset"] * NIFTY_STEP
+    atm = round(q["price"] / step) * step
+    strike = atm + (1 if call else -1) * rules["strike_offset"] * step
     opt = "CE" if call else "PE"
     for r in rows:
         if r["expiry"] == expiries[0] and r["opt"] == opt and r["strike"] == strike:
             return r, None
-    return None, f"no NIFTY {int(strike)} {opt} contract for {expiries[0]}"
+    return None, f"no {name} {int(strike)} {opt} contract for {expiries[0]}"
 
 
 def parse_alert(payload):
@@ -1812,9 +1829,10 @@ def _run_auto(payload, hook, webhook_body=None):
     oside = "BUY" if option else rules["side"]  # an option is always bought; SELL in the rules means "buy the put"
     targets = symbols
     if option:
-        contract, why = pick_option(rules, now)
+        index = alert_index(symbols)
+        contract, why = pick_option(rules, now, index) if index else (None, "no NIFTY or BANKNIFTY in the alert")
         if not contract:
-            decisions.append({"symbol": "NIFTY", "action": "skip", "reason": why, "option": True})
+            decisions.append({"symbol": index or (symbols[0] if symbols else "?"), "action": "skip", "reason": why, "option": True})
             return done("processed: 0 order(s)", decisions, pnl=round(pnl, 2))
         targets = [contract["symbol"]]
     for sym in targets:
@@ -2237,10 +2255,32 @@ def alert(secret):
         return jsonify(run_auto(payload, hook, request.get_data(as_text=True)))
 
 
-def _hook_json(h, today):
+def _hook_pnl(h, today, pos):
+    """Today's P&L of webhook `h` and the entry value it is measured against: its paper trades plus the live
+    positions it placed (`pos` = its broker's positions, None when unreadable)."""
+    pnl = base = 0.0
+    for t in _paper_today():
+        if t["hook"] == h["id"] and t["status"] != "expired":
+            p = _paper_position(t)
+            pnl += p["realized_pnl"] + p["unrealized_pnl"]
+            base += p["buy_avg"] * p["buy_qty"] if p["buy_qty"] else p["sell_avg"] * p["sell_qty"]
+    own = {d.get("symbol") for e in _read_auto_log(today) if e.get("webhook") == h["name"]
+           for d in e.get("decisions", []) if d.get("action") == "PLACED"}
+    for p in pos or []:
+        if p.get("symbol") in own:
+            pnl += p["realized_pnl"] + p["unrealized_pnl"]
+            base += p["buy_avg"] * p["buy_qty"] if p["buy_qty"] > 0 else p["sell_avg"] * p["sell_qty"]
+    return round(pnl, 2), round(base, 2)
+
+
+def _hook_json(h, today, posmap=None):
     st = auto_state(today, h)
-    return {"id": h["id"], "name": h["name"], "url": f"{request.host_url}alert/{h['secret']}", "rules": h["rules"],
-            "resets": int(h.get("resets", 0)),
+    pnl, base = _hook_pnl(h, today, _hook_pos(posmap, h) if posmap else None)
+    alerts = sum(1 for e in _read_auto_log(today) if e.get("webhook") == h["name"] and e.get("event") == "alert"
+                 for d in e.get("decisions", []) if d.get("action") in ("PLACED", "DRY-RUN would place"))  # orders today's alerts led to, paper ones too
+    return {"alerts": alerts, "pnl": pnl, "pnl_pct": round(pnl / base * 100, 2) if base > 0 else 0.0,
+            "id": h["id"], "name": h["name"], "url": f"{request.host_url}alert/{h['secret']}", "rules": h["rules"],
+            "resets": db.resets_today(h["id"], datetime.datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=IST).timestamp()),
             "today": {"trades": st["trades"], "capital": round(st["capital"], 2), "exit_done": bool(st.get("exit_done")),
                       "max_trades": day_limit(h["rules"], st, "trades"), "max_capital": day_limit(h["rules"], st, "capital")}}
 
@@ -2369,7 +2409,18 @@ def webhooks_perf():
 @app.get("/api/webhooks")
 def list_webhooks():
     today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
-    return jsonify([_hook_json(h, today) for h in load_hooks()])
+    hooks = load_hooks()
+    posmap = {}
+    for h in hooks:  # each broker's positions once, for the per-webhook P&L
+        hb = hook_broker(h)
+        if hb is not None and hb.name not in posmap:
+            try:
+                with use_broker(hb):
+                    code, body = broker.positions()
+                posmap[hb.name] = body if code == 200 and isinstance(body, list) else None
+            except Exception:
+                posmap[hb.name] = None
+    return jsonify([_hook_json(h, today, posmap) for h in hooks])
 
 
 @app.post("/api/webhooks")
