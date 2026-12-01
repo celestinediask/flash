@@ -104,6 +104,8 @@
   .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; }
   header .sp { flex: 1; }
   #menuWrap { position: relative; }
+  #menuBtn { position: relative; }
+  #menuBtn .dot { top: -4px; left: auto; right: -4px; border-color: var(--bg); }
   #menu { position: absolute; right: 0; top: 42px; z-index: 20; min-width: 180px; padding: 4px; display: grid; background: var(--sf); border: 1px solid var(--bd); border-radius: 8px; }
   #menu button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; font-weight: 500; }
   #menu button svg { color: var(--mut); }
@@ -112,7 +114,7 @@
   #menu hr { border: 0; border-top: 1px solid var(--bd); margin: 4px 0; }
   main { flex: 1; display: grid; gap: 14px; align-content: start; padding: 16px; box-sizing: border-box; width: 100%; }
   #mainView > section[data-pg] { display: none; }
-  #mainView[data-p="home"] > [data-pg~="home"], #mainView[data-p="alerts"] > [data-pg~="alerts"], #mainView[data-p="logs"] > [data-pg~="logs"],
+  #mainView[data-p="home"] > [data-pg~="home"], #mainView[data-p="alerts"] > [data-pg~="alerts"], #mainView[data-p="logs"] > [data-pg~="logs"], #mainView[data-p="analysis"] > [data-pg~="analysis"],
   #mainView[data-p="positions"] > [data-pg~="positions"], #mainView[data-p="orders"] > [data-pg~="orders"], #mainView[data-p="place"] > [data-pg~="place"],
   #mainView[data-p="hooks"] > [data-pg~="hooks"], #mainView[data-p="config"] > [data-pg="config"], #mainView[data-p="brokers"] > [data-pg="brokers"] { display: grid; gap: 14px; }
   #accountView > section { display: grid; gap: 12px; }
@@ -301,6 +303,25 @@
   #logScroll { position: fixed; z-index: 30; width: 5px; border-radius: 3px; pointer-events: none; }
   #logScroll i { display: block; width: 100%; border-radius: 3px; background: var(--mut); opacity: .65; }
   .logempty { padding: 24px 16px; text-align: center; color: var(--mut); border: 1px dashed var(--bd); border-radius: var(--r); }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .tile { background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
+  .tile small { display: block; font-size: 12px; color: var(--mut); } .tile b { display: block; margin-top: 2px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+  .abox { background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); padding: 14px 16px; }
+  .abox h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--mut); }
+  .arow { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 14px; border-top: 1px solid var(--bd); } .arow:first-of-type { border-top: 0; }
+  .arow.hd { color: var(--mut); font-size: 12px; } .arow span:nth-child(n+2) { text-align: right; min-width: 64px; }
+  .dbar { position: relative; height: 8px; background: var(--sf2); border-radius: 4px; margin-top: 4px; } .dbar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; } .cal.yr { grid-template-columns: repeat(3, 1fr); }
+  .cal .c { min-height: 46px; padding: 4px 5px; border-radius: 6px; background: var(--sf2); font-size: 11px; color: var(--mut); display: flex; flex-direction: column; justify-content: space-between; min-width: 0; overflow: hidden; }
+  .cal .c b { font-size: 11px; font-weight: 600; white-space: nowrap; } .cal .c.pos { background: var(--pos-bg); } .cal .c.pos b { color: var(--pos); } .cal .c.neg { background: var(--neg-bg); } .cal .c.neg b { color: var(--neg); }
+  .cal .c[role="button"]:hover, .cal .c[role="button"]:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+  .cal .c.ym { min-height: 0; padding: 6px; gap: 4px; background: var(--sf2); font-size: 12px; } .cal .c.ym > b { font-size: 11px; }
+  .mg em { font-style: normal; font-size: 8px; line-height: 10px; text-align: center; color: var(--mut); }
+  .mg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; } .mg i { aspect-ratio: 1; border-radius: 2px; background: var(--bd); opacity: .55; } .mg i.pos { background: var(--pos); opacity: 1; } .mg i.neg { background: var(--neg); opacity: 1; } .mg i.b { background: transparent; }
+  .cal .c.blank { background: transparent; } .cal .dh { text-align: center; font-size: 11px; color: var(--mut); } .cal.yr .c { min-height: 64px; font-size: 13px; }
+  .antabs { display: flex; gap: 4px; padding: 3px; background: var(--sf2); border-radius: 10px; } .antabs button { flex: 1; min-width: 0; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--mut); font-size: 13px; font-weight: 500; }
+  .antabs button.on { background: var(--sf); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--bd); }
+  .calbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .calbar .t { flex: 1; text-align: center; font-weight: 600; } .calbar button { min-height: 32px; padding: 0 12px; }
   .perf { position: relative; }
   .perf .st { margin-bottom: 10px; font-size: 13px; color: var(--mut); } .perf .st b { color: var(--fg); }
   #perfModal { align-items: center; }
@@ -388,7 +409,8 @@
   <b class="brand"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FFC107" d="M13.5 1 4 13.5h6.2L8.8 23 20 9.5h-6.6z"/></svg>Flash</b><span class="sp"></span>
   <button id="sound" class="hb" title="Mute alert sound" aria-label="Mute alert sound" aria-pressed="false"></button>
   <button id="theme" class="hb" title="Toggle theme" aria-label="Toggle theme"></button>
-  <div id="menuWrap"><button id="menuBtn" class="hb" title="Menu" aria-label="Menu" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></button><div id="menu" class="hidden">
+  <div id="menuWrap"><button id="menuBtn" class="hb" title="Menu" aria-label="Menu" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><i id="dot_logs" class="dot hidden" aria-live="polite"></i></button><div id="menu" class="hidden">
+    <button data-pg-go="logs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Logs</button>
     <button data-pg-go="config"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--sf)"/><circle cx="15" cy="12" r="2" fill="var(--sf)"/><circle cx="8" cy="18" r="2" fill="var(--sf)"/></svg>Settings</button>
     <button data-pg-go="brokers"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V10M19 21V10M9 21v-7M15 21v-7M2 10l10-6 10 6"/></svg>Brokers</button>
     <button id="accountBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Account</button>
@@ -425,6 +447,12 @@
   <section data-pg="alerts">
     <h2><span class="ttl">Alerts</span> <span id="daySlot_alerts"><select id="logDay" aria-label="Date for alerts and logs" title="Date for alerts and logs"></select></span> <button id="ral" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2>
     <table id="alertsTbl"></table>
+  </section>
+
+  <section data-pg="analysis">
+    <h2><span class="ttl">Analysis</span> <select id="anHook" class="bpick" aria-label="Alert"></select> <button id="ran" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2>
+    <div class="msg" id="anMsg"></div>
+    <div id="anBody" style="display:grid;gap:14px"></div>
   </section>
 
   <section data-pg="logs">
@@ -556,7 +584,7 @@
   </section>
 </main>
 <nav id="tabs">
-  <button data-go="home" class="on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><button data-go="alerts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>Alerts<i id="dot_alerts" class="dot hidden" aria-live="polite"></i></button><button data-go="hooks"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Hooks</button><button data-go="positions"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Positions</button><button data-go="orders"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Orders</button><button data-go="place"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Place</button><button data-go="logs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Logs<i id="dot_logs" class="dot hidden" aria-live="polite"></i></button>
+  <button data-go="home" class="on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><button data-go="alerts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>Alerts<i id="dot_alerts" class="dot hidden" aria-live="polite"></i></button><button data-go="hooks"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Hooks</button><button data-go="positions"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Positions</button><button data-go="orders"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Orders</button><button data-go="place"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Place</button><button data-go="analysis"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Analysis</button>
 </nav>
 
 </div>
@@ -739,9 +767,9 @@ themeIcon();
 $("menuBtn").onclick = e => { e.stopPropagation(); $("menu").classList.toggle("hidden"); };
 document.addEventListener("click", e => { if (!$("menuWrap").contains(e.target)) $("menu").classList.add("hidden"); });
 $("theme").onclick = () => { const l = document.documentElement.classList.toggle("light"); localStorage.theme = l ? "light" : "dark"; themeIcon(); };
-function showPage(p) { if (p === "place") loadScripInfo(); markSeen(p); const slot = $("daySlot_" + p); if (slot) slot.append($("logDay")); if (!$("accountView").classList.contains("hidden")) showAccount(false); $("mainView").dataset.p = p; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.go === p)); const sc = $("mainView").closest("body"); window.scrollTo(0, 0); document.body.scrollTop = 0; }
+function showPage(p) { if (p === "place") loadScripInfo(); if (p === "analysis") loadAnalysis(); markSeen(p); const slot = $("daySlot_" + p); if (slot) slot.append($("logDay")); if (!$("accountView").classList.contains("hidden")) showAccount(false); $("mainView").dataset.p = p; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.go === p)); const sc = $("mainView").closest("body"); window.scrollTo(0, 0); document.body.scrollTop = 0; }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showPage(b.dataset.go));
-function applyHash() { const h = location.hash.slice(1); if ($("tabs").querySelector(`[data-go="${h}"]`) || ["config","brokers"].includes(h)) showPage(h); }
+function applyHash() { const h = location.hash.slice(1); if ($("tabs").querySelector(`[data-go="${h}"]`) || ["config","brokers","logs"].includes(h)) showPage(h); }
 window.addEventListener("hashchange", applyHash);
 function showAccount(on) { $("tabs").classList.toggle("hidden", on); $("accountView").classList.toggle("hidden", !on); $("mainView").classList.toggle("hidden", on); window.scrollTo(0, 0); }
 $("accountBtn").onclick = () => { $("menu").classList.add("hidden"); showAccount(true); };
@@ -939,8 +967,79 @@ async function openPerf(h) { const box = $("perfBody"); box.textContent = "Loadi
   if (!d.points.length) { const m = document.createElement("div"); m.className = "st"; m.textContent = "No closed trades yet."; card.append(m); }
   else drawPerf(card, d.points, d.total);
   box.append(card); }
-function drawPerf(card, trades, total) {  // cumulative realised P&L, one step and dot per closed trade; green line in profit, red in loss
-  const W = 600, H = 150, L = 44, R = 10, T = 8, B = 20, series = [{date: "start", pnl: 0, cum: 0}, ...trades];
+let anTab = "overview", anData = null, anCal = {mode: "year", y: new Date().getFullYear(), m: new Date().getMonth()};
+function anBox(title) { const b = document.createElement("div"); b.className = "abox"; if (title) { const t = document.createElement("h3"); t.textContent = title; b.append(t); } return b; }  // the tab already names the card, so no title
+const clr = v => v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : "";
+function anRows(box, head, rows) { const mk = (cells, cls) => { const r = document.createElement("div"); r.className = "arow " + (cls || ""); cells.forEach((c, i) => { const s = document.createElement("span"); if (c instanceof Node) s.append(c); else if (c && typeof c === "object") { s.textContent = c.t; s.style.color = c.c; } else s.textContent = c; r.append(s); }); return r; };
+  if (head) box.append(mk(head, "hd")); for (const r of rows) box.append(mk(r)); }
+async function loadAnalysis() { const r = await api("webhooks/perf?paper=0"); const body = $("anBody");
+  if (!r.ok) { msg($("anMsg"), "Analysis unavailable: " + ((r.data && r.data.error) || "error"), false); return; }
+  $("anMsg").textContent = ""; $("anMsg").className = "msg"; anData = r.data;
+  const sel = $("anHook"), keep = sel.value; sel.textContent = "";
+  for (const [v, l] of [["", "All alerts"], ...hooks.map(x => [x.id, x.name]), ["manual", "Manual orders"]]) { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.append(o); }
+  sel.value = hooks.some(x => x.id === keep) || keep === "manual" ? keep : ""; sel.onchange = paintAnalysis; paintAnalysis(); }
+function anDayDetails(day, total, pts) {  // a window listing the day's closed trades
+  const dt = pts.filter(p => p.date === day), box = $("perfBody"); box.textContent = "";
+  $("perfTitle").textContent = day + " · " + dt.length + " trade" + (dt.length === 1 ? "" : "s");
+  const t = document.createElement("div"); t.className = "hint"; t.textContent = "Day P&L "; const b = document.createElement("b"); b.textContent = rs(total); b.style.color = clr(total); t.append(b); box.append(t);
+  const rows = document.createElement("div"); anRows(rows, ["Symbol", "Alert", "P&L"], dt.map(p => [p.symbol, p.hook, {t: rs(p.pnl), c: clr(p.pnl)}])); box.append(rows);
+  $("perfModal").classList.remove("hidden"); }
+function anCalendar(days, pts) {  // month: one cell per day; year: one cell per month. Net realised P&L, green / red
+  const box = anBox(""), bar = document.createElement("div"); bar.className = "calbar";
+  const mk = (t, f) => { const b = document.createElement("button"); b.textContent = t; b.onclick = f; return b; };
+  const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], pad = n => String(n).padStart(2, "0"), c = anCal, yr = c.mode === "year";
+  const step = d => { c.sel = null; if (yr) c.y += d; else { c.m += d; if (c.m < 0) { c.m = 11; c.y--; } else if (c.m > 11) { c.m = 0; c.y++; } } paintAnalysis(); };
+  const ttl = document.createElement("span"); ttl.className = "t"; ttl.textContent = yr ? c.y : MN[c.m] + " " + c.y;
+  bar.append(mk("‹", () => step(-1)), ttl, mk("›", () => step(1)));
+  const g = document.createElement("div"); g.className = "cal" + (yr ? " yr" : "");
+  const cell = (label, v, cls, on) => { const d = document.createElement("div"); d.className = "c " + (cls === "blank" ? "blank" : v > 0 ? "pos" : v < 0 ? "neg" : "") + (cls === "sel" ? " sel" : ""); if (on) { d.style.cursor = "pointer"; d.setAttribute("role", "button"); d.tabIndex = 0; d.onclick = on; d.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); on(); } }; } const s = document.createElement("span"); s.textContent = label; d.append(s);
+    if (v !== undefined) { const b = document.createElement("b"); b.textContent = (v < 0 ? "-" : "") + Math.abs(v).toFixed(Math.abs(v) >= 1000 ? 0 : 2); d.append(b); } return d; };
+  let tot = 0, tr = 0;
+  if (yr) for (let m = 0; m < 12; m++) { const p = c.y + "-" + pad(m + 1) + "-", ds = Object.keys(days).filter(k => k.startsWith(p)), v = ds.reduce((s, k) => s + days[k], 0), d = cell(MN[m], ds.length ? v : undefined, "", () => { c.mode = "month"; c.m = m; c.sel = null; paintAnalysis(); });
+    d.className = "c ym"; const mg = document.createElement("div"), lead = (new Date(c.y, m, 1).getDay() + 6) % 7;
+    mg.className = "mg"; for (let i = 0; i < lead; i++) { const e = document.createElement("i"); e.className = "b"; mg.append(e); }
+    for (let x = 1, n = new Date(c.y, m + 1, 0).getDate(); x <= n; x++) { const q = days[p + pad(x)], i = document.createElement("i"); if (q > 0) i.className = "pos"; else if (q < 0) i.className = "neg"; mg.append(i); }
+    const tb = d.querySelector("b"); d.append(mg); if (tb) { tb.style.color = clr(v); d.append(tb); }  // the month total goes at the bottom of the card
+    g.append(d); }
+  else { for (const d of "MTWTFSS") { const e = document.createElement("div"); e.className = "dh"; e.textContent = d; g.append(e); }
+    const lead = (new Date(c.y, c.m, 1).getDay() + 6) % 7, n = new Date(c.y, c.m + 1, 0).getDate();
+    for (let i = 0; i < lead; i++) g.append(cell("", undefined, "blank"));
+    for (let d = 1; d <= n; d++) { const k = c.y + "-" + pad(c.m + 1) + "-" + pad(d), v = days[k]; if (v !== undefined) { tot += v; tr++; } g.append(cell(d, v, "", v === undefined ? null : () => anDayDetails(k, days[k], pts))); } }
+  box.append(bar, g);
+  if (!yr) { const bk = mk("← Back", () => { c.mode = "year"; paintAnalysis(); }), foot = document.createElement("div"); foot.style.cssText = "display:flex;justify-content:flex-end;margin-top:10px"; foot.append(bk); box.append(foot); }  // back: bottom right of the card
+  return box; }
+function paintAnalysis() { const body = $("anBody"); body.textContent = ""; if (!anData) return;
+  const only = $("anHook").value, name = id => id === "manual" ? "Manual orders" : (hooks.find(x => x.id === id) || {name: id}).name, per = [];
+  let pts = [], open = 0;
+  for (const id in anData) { if (only && id !== only) continue; const d = anData[id]; open += d.open; per.push({id, name: name(id), trades: d.trades, wins: d.wins, total: d.total});
+    for (const p of d.points) pts.push({...p, hook: name(id)}); }
+  pts.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  let cum = 0; for (const p of pts) { cum = Math.round((cum + p.pnl) * 100) / 100; p.cum = cum; }
+  if (!pts.length) { const m = document.createElement("div"); m.className = "hint"; m.textContent = "No closed trades yet." + (open ? ` ${open} still open.` : ""); body.append(m); return; }
+  const win = pts.filter(p => p.pnl > 0), loss = pts.filter(p => p.pnl < 0), n = pts.length, total = cum;
+  const gw = win.reduce((s, p) => s + p.pnl, 0), gl = -loss.reduce((s, p) => s + p.pnl, 0), avg = a => a.length ? a.reduce((s, p) => s + p.pnl, 0) / a.length : 0;
+  let peak = 0, dd = 0, run = 0; for (const p of pts) { run += p.pnl; peak = Math.max(peak, run); dd = Math.max(dd, peak - run); }
+  const best = pts.reduce((a, b) => b.pnl > a.pnl ? b : a), worst = pts.reduce((a, b) => b.pnl < a.pnl ? b : a);
+  const days = {}; for (const p of pts) days[p.date] = (days[p.date] || 0) + p.pnl;
+  const dayList = Object.entries(days).sort(), greenDays = dayList.filter(d => d[1] > 0).length;
+  const tiles = [["Total P&L", rs(total), clr(total)], ["Trades", n + (open ? ` (+${open} open)` : "")], ["Win rate", Math.round(win.length / n * 100) + "%"],
+    ["Profit factor", gl ? (gw / gl).toFixed(2) : win.length ? "∞" : "-"], ["Avg win", rs(avg(win)), clr(1)], ["Avg loss", rs(avg(loss)), clr(-1)],
+    ["Expectancy / trade", rs(total / n), clr(total)], ["Max drawdown", rs(-dd), dd ? clr(-1) : ""], ["Best trade", rs(best.pnl), clr(best.pnl)], ["Worst trade", rs(worst.pnl), clr(worst.pnl)],
+    ["Days traded", String(dayList.length)], ["Avg per day", rs(total / dayList.length), clr(total)]];
+  const g = document.createElement("div"); g.className = "tiles";
+  for (const [l, v, c] of tiles) { const t = document.createElement("div"); t.className = "tile"; const s = document.createElement("small"), b = document.createElement("b"); s.textContent = l; b.textContent = v; if (c) b.style.color = c; t.append(s, b); g.append(t); }
+  const parts = {overview: g};
+  const eq = anBox(""); const card = document.createElement("div"); card.className = "perf"; eq.append(card); parts.graph = eq;
+  if (pts.length === 1) card.textContent = "One closed trade so far."; else drawPerf(card, pts, total, true);
+  parts.calendar = anCalendar(days, pts);
+  const hb = anBox("");  // every alert (equity, FnO, manual orders), best first; alerts without closed trades show "-"
+  anRows(hb, ["Alert", "Win %", "P&L"], per.slice().sort((a, b) => b.total - a.total).map(x => [x.name + " · " + x.trades, x.trades ? Math.round(x.wins / x.trades * 100) + "%" : "-", {t: rs(x.total), c: clr(x.total)}])); parts.alerts = hb;
+  const bar = document.createElement("div"); bar.className = "antabs"; bar.setAttribute("role", "tablist");
+  for (const [k, l] of [["overview", "Overview"], ["graph", "Graph"], ["calendar", "Calendar"], ["alerts", "By alerts"]]) { const t = document.createElement("button"); t.textContent = l; t.setAttribute("role", "tab"); t.className = k === anTab ? "on" : ""; t.onclick = () => { anTab = k; paintAnalysis(); }; bar.append(t); }
+  body.append(bar, parts[anTab] || parts.overview); }
+$("ran").onclick = loadAnalysis;
+function drawPerf(card, trades, total, big) {  // cumulative realised P&L, one step and dot per closed trade; green line in profit, red in loss
+  const W = 600, H = big ? Math.round(W * Math.max(0.8, Math.min(1.8, (innerHeight - 330) / 360))) : 150, L = 44, R = 10, T = 8, B = 20, series = [{date: "start", pnl: 0, cum: 0}, ...trades];
   const ys = series.map(p => p.cum), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), span = (hi - lo) || 1;
   const X = i => L + i / (series.length - 1) * (W - L - R), Y = v => T + (hi - v) / span * (H - T - B);
   const color = total > 0 ? "var(--pos)" : total < 0 ? "var(--neg)" : "var(--mut)";
@@ -952,6 +1051,7 @@ function drawPerf(card, trades, total) {  // cumulative realised P&L, one step a
   if (trades.length > 1) svgEl("text", {x: W - R, y: H - 5, "text-anchor": "end"}, svg).textContent = trades[trades.length - 1].date.slice(5);
   svgEl("polyline", {points: series.map((p, i) => X(i) + "," + Y(p.cum)).join(" "), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
   for (let i = 1; i < series.length; i++) svgEl("circle", {cx: X(i), cy: Y(series[i].cum), r: 3.5, fill: color, stroke: "var(--card)", "stroke-width": 1.5}, svg);
+  if (big) { card.append(svg); return; }  // the Analysis graph is just the line: no per-dot details
   const dot = svgEl("circle", {r: 6, fill: "none", stroke: "var(--fg)", "stroke-width": 2, visibility: "hidden"}, svg);
   const tip = document.createElement("div"); tip.className = "tip";
   const show = ev => { const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * W;
@@ -1370,7 +1470,7 @@ async function pollAlert() {
 setInterval(() => { if (!document.hidden && !$("app").classList.contains("hidden")) pollAlert(); }, 5000);  // no polling while the tab is in the background
 // Auto-refresh the page being looked at (Alerts and Logs already update from the alert poll above). Paused while the tab is in the
 // background, the Account page is open, or a dialog is open, so it never disturbs typing or a form being edited.
-const AUTO_REFRESH = {home: [3, () => { loadBrokerTok(); loadFunds(); loadToday(); }], positions: [10, loadPositions], orders: [10, loadOrders]};  // page: [seconds, loader]
+const AUTO_REFRESH = {home: [3, () => { loadBrokerTok(); loadFunds(); loadToday(); }], positions: [10, loadPositions], orders: [10, loadOrders], analysis: [30, loadAnalysis]};  // page: [seconds, loader]
 let autoLast = {};
 setInterval(() => {
   if (document.hidden || $("app").classList.contains("hidden") || !$("accountView").classList.contains("hidden") || document.querySelector(".ovl:not(.hidden):not(#modal)") || getComputedStyle($("modal")).display !== "none") return;

@@ -2295,6 +2295,7 @@ def _hook_name(d, hooks, me=None):
 
 
 _perf_cache = {"ts": 0, "data": None}
+_perf_cache_live = {"ts": 0, "data": None}  # the same without paper trades (Analysis page)
 
 
 def _log_order_ids():
@@ -2311,6 +2312,11 @@ def _log_order_ids():
                 oid = (d.get("response") or {}).get("order_id") or (d.get("response") or {}).get("orderId")  # orderId: pre-adapter logs
                 if d.get("action") == "PLACED" and oid:
                     s.add(str(oid))
+        elif e.get("event") == "manual":  # an order from the Place order form
+            b = e.get("body") or {}
+            oid = b.get("order_id") or b.get("orderId")
+            if oid:
+                s.add(str(oid))
         elif e.get("event") == "tpsl_exit":
             oid = (e.get("response") or {}).get("order_id") or (e.get("response") or {}).get("orderId")
             if oid:
@@ -2321,15 +2327,17 @@ def _log_order_ids():
     return ids, first
 
 
-def _perf():
+def _perf(with_paper=True):
     """Per-webhook realised P&L by day, from the broker's trade history matched to the order ids in the log."""
-    if _perf_cache["data"] is not None and time.time() - _perf_cache["ts"] < 60:
-        return _perf_cache["data"]
+    cache = _perf_cache if with_paper else _perf_cache_live
+    if cache["data"] is not None and time.time() - cache["ts"] < 60:
+        return cache["data"]
     by_name, first = _log_order_ids()
     ids = {}  # hook id -> order ids, across the hook's current name and every name it used to have
     for h in load_hooks():
         names = {h["name"], *h.get("aliases", [])} | ({"Default"} if h["id"] == "default" else set())
         ids[h["id"]] = set().union(*(by_name.get(n, set()) for n in names))
+    ids["manual"] = set(by_name.get("Manual", set()))  # orders placed by hand, on the broker that was active
     today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
     by_broker = {}  # broker name -> its trade history, fetched once and only when a live webhook of that broker has orders
 
@@ -2355,11 +2363,22 @@ def _perf():
         return trades
 
     hook_by_id = {h["id"]: h for h in load_hooks()}
+    tagged = set().union(*ids.values())  # every order id some webhook (or a manual order) placed
+    pools, used = {}, set()  # broker name -> {(day, symbol): fills nobody placed}; fills already given to a trade
+
+    def untagged(b):
+        if b.name not in pools:
+            p = pools[b.name] = {}
+            for t in trades_of(b):
+                if t["order_id"] not in tagged:
+                    p.setdefault((t["time"][:10], t["symbol"]), []).append(t)
+        return pools[b.name]
+
     out = {}
     for name, oids in ids.items():
         paper = paper_trades(name)
         by = {}  # (day, symbol) -> [buy qty, buy value, sell qty, sell value]
-        hb = hook_broker(hook_by_id[name]) if oids else None
+        hb = (_active if name == "manual" else hook_broker(hook_by_id[name])) if oids else None
         for t in (trades_of(hb) if hb else []):
             if t["order_id"] not in oids:
                 continue
@@ -2370,6 +2389,21 @@ def _perf():
                 a[0] += q; a[1] += v
             else:
                 a[2] += q; a[3] += v
+        if hb:  # an exit placed outside the automation (Positions page, broker app) is not in the log: it closes the trade
+            pool = untagged(hb)  # when the same day's untagged fills in the opposite direction offset the open quantity exactly
+            for k, a in by.items():
+                diff = a[0] - a[2]
+                if diff == 0:
+                    continue
+                side = "SELL" if diff > 0 else "BUY"
+                fills = [t for t in pool.get(k, []) if t["side"] == side and id(t) not in used]
+                if fills and sum(t["qty"] for t in fills) == abs(diff):
+                    for t in fills:
+                        used.add(id(t))
+                        if side == "BUY":
+                            a[0] += t["qty"]; a[1] += t["qty"] * t["price"]
+                        else:
+                            a[2] += t["qty"]; a[3] += t["qty"] * t["price"]
         closed_list, wins, closed, open_ = [], 0, 0, 0
         for (day, sym), (bq, bv, sq, sv) in sorted(by.items()):
             if bq != sq or not bq:
@@ -2379,7 +2413,7 @@ def _perf():
             closed += 1
             wins += pnl > 0
             closed_list.append((day, sym, pnl))  # one entry per closed trade, in day order
-        for t in paper:  # demo (paper) trades of this webhook
+        for t in (paper if with_paper else []):  # demo (paper) trades of this webhook
             if t["status"] == "closed":
                 closed += 1
                 wins += t["pnl"] > 0
@@ -2392,18 +2426,18 @@ def _perf():
             cum = round(cum + pnl, 2)
             pts.append({"date": day, "symbol": sym, "pnl": pnl, "cum": cum})
         out[name] = {"points": pts, "trades": closed, "wins": wins, "open": open_, "total": cum}
-    _perf_cache.update(ts=time.time(), data=out)
+    cache.update(ts=time.time(), data=out)
     return out
 
 
 @app.get("/api/webhooks/perf")
 def webhooks_perf():
     try:
-        data = _perf()
+        data = _perf(with_paper=request.args.get("paper") != "0")
     except (RuntimeError, requests.RequestException) as e:
         return bad(str(e), 502)
     empty = {"points": [], "trades": 0, "wins": 0, "open": 0, "total": 0}
-    return jsonify({h["id"]: data.get(h["id"], empty) for h in load_hooks()})
+    return jsonify({k: data.get(k, empty) for k in [h["id"] for h in load_hooks()] + ["manual"]})
 
 
 @app.get("/api/webhooks")
