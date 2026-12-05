@@ -13,7 +13,8 @@ from .base import Broker, BrokerError
 SCRIP_URL = "https://images.dhan.co/api-data/api-scrip-master.csv"
 AUTH = "https://auth.dhan.co"
 IST = zoneinfo.ZoneInfo("Asia/Kolkata")
-TOKEN_MSG = "Dhan access token missing/expired - update it in the broker credentials section"
+TOKEN_MSG = "Dhan access token missing - add it in the broker credentials section"
+TOKEN_EXPIRED_MSG = "Token expired, please renew"  # the broker rejected the token (401)
 
 STATUS = {"TRANSIT": "PENDING", "PENDING": "PENDING", "TRIGGERED": "PENDING", "PART_TRADED": "PARTIAL",
           "TRADED": "FILLED", "CANCELLED": "CANCELLED", "EXPIRED": "CANCELLED", "REJECTED": "REJECTED"}
@@ -75,6 +76,7 @@ class DhanBroker(Broker):
     supports_options = True
     instrument_file = "scrip-master.csv"
     token_msg = TOKEN_MSG
+    token_expired_msg = TOKEN_EXPIRED_MSG
 
     def __init__(self, config=None, token_provider=None):
         super().__init__(config, token_provider)
@@ -88,7 +90,8 @@ class DhanBroker(Broker):
     def request(self, method, path, token=None, **kw):
         token = token or self.token_provider()
         if not token:
-            return 502, {"error": self.token_msg, "token_invalid": True}
+            expired = getattr(self.token_provider, "expired", None)
+            return 502, {"error": self.token_expired_msg if expired and expired() else self.token_msg, "token_invalid": True}
         headers = {"access-token": token, "client-id": self.client_id,
                    "Content-Type": "application/json", "Accept": "application/json"}
         r = requests.request(method, self.base + path, headers=headers, timeout=10, **kw)
@@ -99,7 +102,7 @@ class DhanBroker(Broker):
         if r.status_code == 401:
             # Token rejected. Never relay 401: the UI treats it as "logged out".
             why = " ".join(str(body.get(k, "")) for k in ("errorCode", "errorMessage") if isinstance(body, dict)).strip()
-            return 502, {"error": self.token_msg, "token_invalid": True, "detail": why}
+            return 502, {"error": self.token_expired_msg, "token_invalid": True, "detail": why}
         return r.status_code, body
 
     def _list(self, code, body, conv):

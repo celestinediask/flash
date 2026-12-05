@@ -13,7 +13,7 @@ class DhanSandboxBroker(DhanBroker):
     token_label = "Dhan sandbox access token"
     supports_super_orders = False
     supports_postback = True  # Dhan asks for a postback URL when it issues a sandbox token, so the app shows one (sandbox orders may never send any)
-    token_msg = "Dhan sandbox access token missing/expired - update it in the broker credentials section"
+    token_msg = "Dhan sandbox access token missing - add it in the broker credentials section"
 
     def __init__(self, config=None, token_provider=None):
         super().__init__(config, token_provider)

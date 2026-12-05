@@ -69,6 +69,7 @@
   .hb, .refresh, .plus, .round, .ibtn, .copy { min-height: 0; width: 36px; height: 36px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; }
   .hb, .copy { border-color: transparent; background: transparent; }
   .refresh, .plus, .round { border-radius: 50%; }
+  #priceRef { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-color: transparent; background: transparent; } #price { padding-right: 40px; }
   .copy { width: 32px; height: 32px; color: var(--mut); } .copy.done { color: var(--pos); }
   .ibtn.del { color: var(--neg); }
   header .hb svg { width: 20px; height: 20px; }
@@ -105,7 +106,6 @@
   header .sp { flex: 1; }
   #menuWrap { position: relative; }
   #menuBtn { position: relative; }
-  #menuBtn .dot { top: -4px; left: auto; right: -4px; border-color: var(--bg); }
   #menu { position: absolute; right: 0; top: 42px; z-index: 20; min-width: 180px; padding: 4px; display: grid; background: var(--sf); border: 1px solid var(--bd); border-radius: 8px; }
   #menu button { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; font-weight: 500; }
   #menu button svg { color: var(--mut); }
@@ -114,7 +114,7 @@
   #menu hr { border: 0; border-top: 1px solid var(--bd); margin: 4px 0; }
   main { flex: 1; display: grid; gap: 14px; align-content: start; padding: 16px; box-sizing: border-box; width: 100%; }
   #mainView > section[data-pg] { display: none; }
-  #mainView[data-p="home"] > [data-pg~="home"], #mainView[data-p="alerts"] > [data-pg~="alerts"], #mainView[data-p="logs"] > [data-pg~="logs"], #mainView[data-p="analysis"] > [data-pg~="analysis"],
+  #mainView[data-p="home"] > [data-pg~="home"], #mainView[data-p="alerts"] > [data-pg~="alerts"], #mainView[data-p="logs"] > [data-pg~="logs"], #mainView[data-p="analysis"] > [data-pg~="analysis"], #mainView[data-p="about"] > [data-pg~="about"],
   #mainView[data-p="positions"] > [data-pg~="positions"], #mainView[data-p="orders"] > [data-pg~="orders"], #mainView[data-p="place"] > [data-pg~="place"],
   #mainView[data-p="hooks"] > [data-pg~="hooks"], #mainView[data-p="config"] > [data-pg="config"], #mainView[data-p="brokers"] > [data-pg="brokers"] { display: grid; gap: 14px; }
   #accountView > section { display: grid; gap: 12px; }
@@ -293,6 +293,11 @@
   tr.hl-ok { --hl: var(--pos); } tr.hl-bad { --hl: var(--neg); } tr.hl-neu { --hl: var(--warn); }
   /* logs: the stored records as they are, one JSON object per line */
   .logbar { margin-bottom: 6px; }
+  .lcount { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--mut); }  /* how many log lines: next to the title */
+  #logBar { flex: 1; min-width: 0; } #logBar input { width: 100%; height: 36px; box-sizing: border-box; }
+  #logsHead.searching .ttl { flex: none; } #logsHead.searching #daySlot_logs, #logsHead.searching #rl { display: none; }  /* search open: it takes the place of the date switcher and refresh */
+  #logSearchBtn[aria-expanded="true"] { color: var(--acc); border-color: var(--acc); }
+  #autoLog:has(.logline) { border-top: 1px solid var(--bd); padding-top: 6px; }  /* a divide line above the newest log too */
   .logtxt { font: 12px/1.55 ui-monospace, Menlo, monospace; }
   .logline { display: block; position: relative; padding: 5px 2px 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--bd); margin-bottom: 6px; }
   .logline .logtime { position: absolute; top: 5px; right: 2px; font-size: 11px; opacity: .7; white-space: nowrap; }
@@ -409,10 +414,11 @@
   <b class="brand"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FFC107" d="M13.5 1 4 13.5h6.2L8.8 23 20 9.5h-6.6z"/></svg>Flash</b><span class="sp"></span>
   <button id="sound" class="hb" title="Mute alert sound" aria-label="Mute alert sound" aria-pressed="false"></button>
   <button id="theme" class="hb" title="Toggle theme" aria-label="Toggle theme"></button>
-  <div id="menuWrap"><button id="menuBtn" class="hb" title="Menu" aria-label="Menu" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><i id="dot_logs" class="dot hidden" aria-live="polite"></i></button><div id="menu" class="hidden">
+  <div id="menuWrap"><button id="menuBtn" class="hb" title="Menu" aria-label="Menu" aria-haspopup="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></button><div id="menu" class="hidden">
     <button data-pg-go="logs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Logs</button>
     <button data-pg-go="config"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--sf)"/><circle cx="15" cy="12" r="2" fill="var(--sf)"/><circle cx="8" cy="18" r="2" fill="var(--sf)"/></svg>Settings</button>
     <button data-pg-go="brokers"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V10M19 21V10M9 21v-7M15 21v-7M2 10l10-6 10 6"/></svg>Brokers</button>
+    <button data-pg-go="about"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>About</button>
     <button id="accountBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Account</button>
     <hr>
     <button id="logout"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Log out</button></div></div>
@@ -456,9 +462,7 @@
   </section>
 
   <section data-pg="logs">
-    <h2><span class="ttl">Logs</span> <span id="daySlot_logs"></span> <button id="rl" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></h2>
-    <div class="logbar"><input id="logSearch" type="search" placeholder="Search logs" aria-label="Search logs" autocomplete="off"></div>
-    <div class="hint" id="logCount"></div>
+    <h2 id="logsHead"><span class="ttl">Logs <span id="logCount" class="lcount"></span></span> <span id="daySlot_logs"></span> <button id="rl" title="Refresh" aria-label="Refresh" class="refresh"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button> <span id="logBar" class="hidden"><input id="logSearch" type="search" placeholder="Search logs" aria-label="Search logs" autocomplete="off"></span> <button id="logSearchBtn" class="refresh" title="Search logs" aria-label="Search logs" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button></h2>
     <div id="autoLog" class="logtxt"></div>
   </section>
 
@@ -511,29 +515,34 @@
   <section data-pg="place">
     <h2><span class="ttl">Place order</span></h2>
     <div class="card grid">
-      <div class="full fld" id="scripFile" title="The instrument list the symbol search uses">  <!-- the scrip master shown as a titled file: first in the box -->
-        <span>Scrip master</span>
-        <div class="file">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-          <div><b id="scripName">-</b><span id="scripMeta"></span></div>
-        </div>
-      </div>
-      <label class="full" style="position:relative"><span>Symbol<span class="req">*</span></span> <input id="sym" autocomplete="off" placeholder="Search, type 2+ letters"><div id="results" class="hidden"></div></label>
-      <label class="full">Selected <input id="selected" readonly placeholder="Nothing selected"></label>
+      <label class="full" style="position:relative"><span>Symbol<span class="req">*</span></span> <input id="sym" autocomplete="off" placeholder="Search, type 2+ letters" title="Pick a symbol from the list"><div id="results" class="hidden"></div></label>
       <label><span>Side<span class="req">*</span></span> <div class="seg" id="side"><button data-v="BUY" class="on">BUY</button><button data-v="SELL">SELL</button></div></label>
       <label><span>Order type<span class="req">*</span></span> <div class="seg" id="otype"><button data-v="MARKET" class="on">MARKET</button><button data-v="LIMIT">LIMIT</button></div></label>
       <label><span>Product<span class="req">*</span></span> <select id="product"><option>INTRADAY</option><option>CNC</option><option>MARGIN</option><option>MTF</option></select></label>
-      <label id="priceBox"><span><span id="priceLbl">Price</span><span class="req hidden" id="priceReq">*</span></span> <input id="price" inputmode="decimal"></label>
-      <label>Quantity <input id="qty" inputmode="numeric" placeholder="optional"></label>
-      <label><span>Max capital (₹)<span class="req">*</span></span> <input id="maxcap" inputmode="decimal" required></label>
+      <label id="priceBox"><span><span id="priceLbl">Price</span><span class="req hidden" id="priceReq">*</span></span> <span style="position:relative;display:block"><input id="price" inputmode="decimal" autocomplete="off"><button type="button" id="priceRef" class="refresh hidden" title="Refresh price" aria-label="Refresh price"><span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg></span></button></span></label>
+      <label>Quantity <input id="qty" inputmode="numeric" autocomplete="off" placeholder="optional"></label>
+      <label><span>Max capital (₹)<span class="req">*</span></span> <input id="maxcap" inputmode="decimal" autocomplete="off" required></label>
       <label class="full">TP / SL unit <div class="seg" id="tpslu"><button data-v="PCT" class="on" title="Percent of the price">% of price</button><button data-v="INR" title="Absolute price">₹ price</button></div></label>
-      <label>Target (TP) <input id="tp" inputmode="decimal" placeholder="optional"></label>
-      <label>Stop loss (SL) <input id="sl" inputmode="decimal" placeholder="optional"></label>
-      <button id="review" class="full">Review order</button>
+      <label>Target (TP) <input id="tp" inputmode="decimal" autocomplete="off" placeholder="optional"></label>
+      <label>Stop loss (SL) <input id="sl" inputmode="decimal" autocomplete="off" placeholder="optional"></label>
+      <button id="clearOrder" type="button">Clear</button>
+      <button id="review">Review order</button>
     </div>
     <div class="msg" id="orderMsg"></div>
   </section>
 
+
+  <section data-pg="about">
+    <h2><span class="ttl">About</span></h2>
+    <div class="card" style="display:grid;gap:8px">
+      <b style="display:flex;align-items:center;gap:8px;font-size:18px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FFC107" d="M13.5 1 4 13.5h6.2L8.8 23 20 9.5h-6.6z"/></svg>Flash</b>
+      <div class="hint">Version <span id="appVersion"></span></div>
+      <b style="margin-top:6px">What's New</b>
+      <ul style="margin:0;padding-left:20px">
+        <li>Improved SL slippage for options: stops are checked every second against the live price, and a stuck exit is retried within seconds.</li>
+      </ul>
+    </div>
+  </section>
 
   <section data-pg="config">
     <h2><span class="ttl">Settings</span></h2>
@@ -767,11 +776,13 @@ themeIcon();
 $("menuBtn").onclick = e => { e.stopPropagation(); $("menu").classList.toggle("hidden"); };
 document.addEventListener("click", e => { if (!$("menuWrap").contains(e.target)) $("menu").classList.add("hidden"); });
 $("theme").onclick = () => { const l = document.documentElement.classList.toggle("light"); localStorage.theme = l ? "light" : "dark"; themeIcon(); };
-function showPage(p) { if (p === "place") loadScripInfo(); if (p === "analysis") loadAnalysis(); markSeen(p); const slot = $("daySlot_" + p); if (slot) slot.append($("logDay")); if (!$("accountView").classList.contains("hidden")) showAccount(false); $("mainView").dataset.p = p; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.go === p)); const sc = $("mainView").closest("body"); window.scrollTo(0, 0); document.body.scrollTop = 0; }
+const APP_VERSION = "1.0.0";  // the release shown on the About page: raise it with each release
+function showPage(p) { if (p === "analysis") loadAnalysis(); markSeen(p); const slot = $("daySlot_" + p); if (slot) slot.append($("logDay")); if (!$("accountView").classList.contains("hidden")) showAccount(false); $("mainView").dataset.p = p; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.go === p)); const sc = $("mainView").closest("body"); window.scrollTo(0, 0); document.body.scrollTop = 0; }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showPage(b.dataset.go));
-function applyHash() { const h = location.hash.slice(1); if ($("tabs").querySelector(`[data-go="${h}"]`) || ["config","brokers","logs"].includes(h)) showPage(h); }
+function applyHash() { const h = location.hash.slice(1); if ($("tabs").querySelector(`[data-go="${h}"]`) || ["config","brokers","logs","about"].includes(h)) showPage(h); }
 window.addEventListener("hashchange", applyHash);
 function showAccount(on) { $("tabs").classList.toggle("hidden", on); $("accountView").classList.toggle("hidden", !on); $("mainView").classList.toggle("hidden", on); window.scrollTo(0, 0); }
+$("appVersion").textContent = APP_VERSION;
 $("accountBtn").onclick = () => { $("menu").classList.add("hidden"); showAccount(true); };
 document.querySelectorAll("#menu [data-pg-go]").forEach(b => b.onclick = () => { $("menu").classList.add("hidden"); showPage(b.dataset.pgGo); });
 $("accBack").onclick = () => showAccount(false);
@@ -812,17 +823,18 @@ function seg(id, cb) {
 seg("side", v => side = v);
 seg("tpslu", v => tpslUnit = v);
 function syncPrice() {  // MARKET: the price is the live quote, so the field is always read-only; LIMIT: type the limit price
-  const m = otype === "MARKET"; $("price").disabled = m; $("price").placeholder = m ? "live price" : "enter limit price"; }
+  const m = otype === "MARKET"; $("price").disabled = m; $("priceRef").classList.toggle("hidden", !m); $("price").placeholder = m ? "live price" : "enter limit price"; }
 seg("otype", v => { otype = v; syncPrice(); $("priceReq").classList.toggle("hidden", v !== "LIMIT"); if (v === "MARKET" && sel) loadQuote();  /* drop any typed limit price */ $("priceLbl").textContent = v === "LIMIT" ? "Limit price" : "Price"; });
 
 let t;
-$("sym").oninput = () => { clearTimeout(t); t = setTimeout(async () => {
-  const q = $("sym").value; const r = await api("search?q=" + encodeURIComponent(q));
+$("sym").oninput = () => { if (sel && $("sym").value !== `${sel.symbol} ${sel.exchange} #${sel.security_id}`) sel = null;  // editing the text drops the pick
+  clearTimeout(t); t = setTimeout(async () => {
+  const q = $("sym").value.replace(/ \S+ #\S+$/, ""); const r = await api("search?q=" + encodeURIComponent(q));
   const box = $("results"); box.textContent = "";
   if (!r.ok || !r.data.length) return box.classList.add("hidden");
   for (const s of r.data) { const d = document.createElement("div");
     d.textContent = `${s.symbol} (${s.exchange.slice(0, 3)}) ${s.name}`;
-    d.onclick = () => { sel = s; loadQuote(); $("selected").value = `${s.symbol} ${s.exchange} #${s.security_id}`; $("sym").value = s.symbol; box.classList.add("hidden"); };
+    d.onclick = () => { sel = s; loadQuote(); $("sym").value = `${s.symbol} ${s.exchange} #${s.security_id}`; box.classList.add("hidden"); };
     box.append(d); }
   box.classList.remove("hidden"); }, 250); };
 
@@ -833,7 +845,12 @@ async function loadQuote() {
   if (!r.ok) { if (otype === "MARKET") $("price").placeholder = "no live quote - use LIMIT"; return; }
   $("price").value = r.data.price; syncPrice();
 }
-$("price").onfocus = () => {};
+$("clearOrder").onclick = () => { sel = null; for (const id of ["sym", "price", "qty", "maxcap", "tp", "sl"]) $(id).value = "";
+  $("results").classList.add("hidden"); $("orderMsg").textContent = ""; $("orderMsg").className = "msg"; $("product").value = "INTRADAY";
+  for (const [id, v] of [["side", "BUY"], ["otype", "MARKET"], ["tpslu", "PCT"]]) $(id).querySelector(`[data-v="${v}"]`).click();  // segmented choices back to their defaults
+  syncPrice(); $("sym").focus(); };
+$("priceRef").onclick = () => { if (!sel) return msg($("orderMsg"), "Pick a symbol first", false); const i = $("priceRef").querySelector(".ico"); i.classList.remove("spin"); void i.offsetWidth; i.classList.add("spin"); loadQuote(); };
+for (const id of ["sym", "price", "qty", "maxcap", "tp", "sl"]) $(id).value = "";  // a reload starts with an empty order form (the browser must not refill it)
 syncPrice();
 function orderBody() {
   if (!sel) throw new Error("pick a symbol from the list");
@@ -863,7 +880,7 @@ $("review").onclick = async () => {
 };
 $("cancelModal").onclick = () => $("modal").style.display = "none";
 
-async function refresh() { loadFunds(); loadPositions(); loadOrders(); loadToday(); loadScripInfo(); }
+async function refresh() { loadFunds(); loadPositions(); loadOrders(); loadToday(); }
 let noteList = [];
 function paintNotices() {  // important messages: red for a problem, amber for a warning
   const nb = $("notices"); nb.textContent = "";
@@ -973,7 +990,7 @@ const clr = v => v > 0 ? "var(--pos)" : v < 0 ? "var(--neg)" : "";
 function anRows(box, head, rows) { const mk = (cells, cls) => { const r = document.createElement("div"); r.className = "arow " + (cls || ""); cells.forEach((c, i) => { const s = document.createElement("span"); if (c instanceof Node) s.append(c); else if (c && typeof c === "object") { s.textContent = c.t; s.style.color = c.c; } else s.textContent = c; r.append(s); }); return r; };
   if (head) box.append(mk(head, "hd")); for (const r of rows) box.append(mk(r)); }
 async function loadAnalysis() { const r = await api("webhooks/perf?paper=0"); const body = $("anBody");
-  if (!r.ok) { msg($("anMsg"), "Analysis unavailable: " + ((r.data && r.data.error) || "error"), false); return; }
+  if (!r.ok) { anData = null; body.textContent = ""; $("anMsg").className = "msg err"; $("anMsg").textContent = (r.data && r.data.error) || "Analysis unavailable"; return; }  // shown on the page, not as a toast
   $("anMsg").textContent = ""; $("anMsg").className = "msg"; anData = r.data;
   const sel = $("anHook"), keep = sel.value; sel.textContent = "";
   for (const [v, l] of [["", "All alerts"], ...hooks.map(x => [x.id, x.name]), ["manual", "Manual orders"]]) { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.append(o); }
@@ -1098,12 +1115,6 @@ function renderHooks() { const t = $("hookTable"); t.textContent = "";
     tr.append(sw);  // sits in the card's top-right corner (see CSS)
     tr.children[1].dataset.s = hs.s; tr.children[1].title = "Webhook status";
     if (h.id === hookId) tr.classList.add("sel"); t.append(tr); } }
-async function loadScripInfo() {  // which broker's scrip master the symbol search is using
-  const r = await api("instruments", undefined, activeBroker); if (!r.ok) return;
-  const n = statName || activeBroker, d = r.data;
-  const mb = d.size ? (d.size / 1048576 >= 1 ? (d.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.size / 1024)) + " KB") : "";
-  $("scripName").textContent = !hasBrokers ? "No broker added" : d.file || "Instrument list";
-  $("scripMeta").textContent = !hasBrokers ? "" : d.count ? [n, d.count.toLocaleString() + " instruments", mb, new Date(d.updated * 1000).toLocaleDateString()].filter(Boolean).join(" · ") : n + " · not downloaded yet"; }
 async function loadInstruments() { const r = await api("instruments"); if (!r.ok) return; const d = r.data;
   $("instInfo").textContent = d.count ? `${d.count} instruments, downloaded ${new Date(d.updated * 1000).toLocaleString()}` : "not downloaded yet";
   $("instBtn").textContent = d.count ? "Download latest" : "Download"; $("instBtn").disabled = !d.can_download;
@@ -1113,7 +1124,7 @@ $("instBtn").onclick = async () => {
   $("instBtn").disabled = true; msg($("instMsg"), "Downloading...", true);
   const r = await api("instruments/refresh", {});
   if (r.ok) $("instMsg").textContent = ""; else msg($("instMsg"), r.data.error || "failed", false);
-  loadInstruments(); loadScripInfo(); };
+  loadInstruments(); };
 function showHookUrl(url) {  // the URL box is always there; before the first Save it says so, and has nothing to copy
   const c = $("hook"); c.classList.toggle("url", !!url); c.textContent = "";
   if (url) { const sp = document.createElement("span"); sp.textContent = url; c.append(sp); } else c.textContent = "Save to generate the webhook URL";  // c.textContent stays the full URL for the Copy button
@@ -1164,7 +1175,7 @@ document.addEventListener("click", async e => {
 });
 async function loadLogDays() { const r = await api("auto/log/dates"); if (!r.ok) return;
   const cur = $("logDay").value; $("logDay").textContent = "";
-  r.data.forEach((d, i) => $("logDay").append(new Option(i === 0 ? d + " (today)" : d, d)));
+  r.data.forEach((d, i) => $("logDay").append(new Option(d, d)));
   $("logDay").value = r.data.includes(cur) ? cur : r.data[0]; }
 $("logDay").onchange = () => loadAutoLog();
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
@@ -1214,8 +1225,14 @@ function logEntry(e) {  // one entry: the stored record, indented and coloured
 function applyLogFilter() {  // the search box narrows the lines shown (no new request)
   const q = $("logSearch").value.trim().toLowerCase(); let shown = 0;
   for (const it of logItems) { const ok = !q || it.raw.toLowerCase().includes(q); it.el.classList.toggle("hidden", !ok); shown += ok; }
-  $("logCount").textContent = logItems.length ? (shown === logItems.length ? logItems.length + " lines" : shown + " of " + logItems.length + " lines") : ""; }
+  $("logCount").textContent = logItems.length ? (shown === logItems.length ? logItems.length : shown + "/" + logItems.length) : "";
+  $("logCount").title = shown + " of " + logItems.length + " log lines shown"; }
 $("logSearch").oninput = applyLogFilter;
+function showLogSearch(on) { $("logBar").classList.toggle("hidden", !on); $("logsHead").classList.toggle("searching", on); $("logSearchBtn").setAttribute("aria-expanded", String(on));
+  if (on) $("logSearch").focus(); else if ($("logSearch").value) { $("logSearch").value = ""; applyLogFilter(); } }  // closing the search clears it
+$("logSearchBtn").onclick = () => showLogSearch($("logBar").classList.contains("hidden"));
+$("logSearch").onkeydown = e => { if (e.key === "Escape") showLogSearch(false); };
+document.addEventListener("click", e => { if (!$("logBar").classList.contains("hidden") && !$("logBar").contains(e.target) && !$("logSearchBtn").contains(e.target)) showLogSearch(false); });  // a click outside closes it
 const logBar = document.createElement("div"); logBar.id = "logScroll"; logBar.className = "hidden"; logBar.append(document.createElement("i")); document.body.append(logBar);
 function paintLogScroll() {  // a thin thumb at the right edge, only on the Logs page, only when there is something to scroll, and only between the top bar and the bottom nav
   const on = $("mainView").dataset.p === "logs" && $("app") && !$("app").classList.contains("hidden");

@@ -90,8 +90,18 @@ _pending = {}  # (broker, pending id) -> created ts; the callback only accepts a
 _instances = {}  # name -> Broker; all brokers can be live at once, `broker` is the one used for trading
 
 
+def token_expired(name):
+    """True when an OAuth token is saved but past its expiry time (so get_token gives nothing): renew, not add."""
+    if not auth_mode(name)["oauth"]:
+        return False
+    t = read_json(cpath("oauth_token.json", name))
+    return bool(t.get("token")) and t.get("expiry", 0) <= time.time()
+
+
 def make_broker(name):
-    return get_broker(name, config=load_saved_config(HERE, name), token_provider=lambda: get_token(name))
+    tp = lambda: get_token(name)
+    tp.expired = lambda: token_expired(name)  # lets the broker say "expired" rather than "missing"
+    return get_broker(name, config=load_saved_config(HERE, name), token_provider=tp)
 
 
 def get_instance(name):
@@ -1157,7 +1167,7 @@ def _limits(today, posmap):
             continue
         pos = _hook_pos(posmap, h)
         held = len(hook_held(h, pos)) if pos is not None else 0
-        lost = max(0.0, -sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)) if pos is not None else 0.0
+        lost = max(0.0, -_hook_pnl(h, today, pos if r["mode"] == "live" else None)[0]) if pos is not None else 0.0  # this webhook's own loss
         st = auto_state(today, h)
 
         steps = {"trades": 1, "positions": 1, "capital": max(100, round(r["capital_per_stock"])), "loss": 100}  # what one + / - tap changes
@@ -1378,6 +1388,7 @@ def place():
                                                     "tpsl": {k: v for k, v in summary["_watch"].items() if k != "tick"}}
                 db.set_state(MANUAL_SCOPE, st)
                 _tpsl_idle_until.pop("Manual", None)  # watch the new position straight away
+                _pos_cache.pop(_active.name, None); _refresh_next.pop(_active.name, None)  # and read positions afresh
     return jsonify(body), code
 
 
@@ -1818,7 +1829,9 @@ def _run_auto(payload, hook, webhook_body=None):
     held = hook_held(hook, pos)
     if not live:
         held |= paper_open_symbols(hook)  # virtual positions count against max positions / duplicates
-    pnl = sum(p["realized_pnl"] + p["unrealized_pnl"] for p in pos)
+    # daily loss is this webhook's own: its paper trades, or (live) only the positions it placed today, so another
+    # webhook's loss on the shared broker account never blocks this one
+    pnl = _hook_pnl(hook, now.strftime("%Y-%m-%d"), pos if live else None)[0]
     state = auto_state(now.strftime("%Y-%m-%d"), hook)
     max_loss = day_limit(rules, state, "loss")
     if pnl <= -max_loss:
@@ -1948,6 +1961,7 @@ def _run_auto(payload, hook, webhook_body=None):
             o.pop("tpsl_exit", None)  # new entry: re-arm
             o.pop("exit_first_ts", None), o.pop("exit_tries", None)
             _tpsl_idle_until.pop(hook["name"], None)  # watch the new position straight away
+            _pos_cache.pop(broker.name, None); _refresh_next.pop(broker.name, None)  # and read positions afresh
             db.set_state(scope, state)
         decisions.append({**d, "action": "PLACED" if code == 200 else "REJECTED", "http": code, "response": body})
         held.add(sym)
@@ -2070,6 +2084,66 @@ def exit_loop():
 
 
 _tpsl_idle_until = {}  # webhook name -> time before which tpsl_scan skips the broker call (no open tracked position)
+_pos_cache = {}  # broker name -> {"ts", "pos"}: positions kept fresh by pos_refresh_loop, so the TP/SL check never waits on the broker
+_refresh_next = {}  # broker name -> when pos_refresh_loop next reads it (every 2 s while a tracked position is open, else 15 s)
+TPSL_EXIT_TIMEOUT = 5  # seconds a TP/SL exit may stay unfilled before it is cancelled and sent afresh
+TPSL_RETRY_WAIT = 3  # seconds after an exit before another may go out (only if the previous one died: rejected / cancelled)
+POS_MAX_AGE = 20  # seconds; an older (or missing) snapshot makes tpsl_scan ask the broker itself, as before
+
+
+def _positions_cached():
+    """Positions of the broker in the current context: the background snapshot when it is fresh, else a direct call."""
+    c = _pos_cache.get(broker.name)
+    if c and time.time() - c["ts"] < POS_MAX_AGE:
+        return 200, c["pos"]
+    code, pos = broker.positions()
+    if code == 200 and isinstance(pos, list):
+        _pos_cache[broker.name] = {"ts": time.time(), "pos": pos}
+    return code, pos
+
+
+def _feed_price(p):
+    """The live price of a position from the market feed (WebSocket, no REST call, never waits), or None."""
+    f = dhan_feed()
+    if f is None:
+        return None
+    try:
+        q = f.quote(p["exchange"], p["security_id"], wait=0)
+    except Exception:
+        return None
+    return q["price"] if q and q.get("price") else None
+
+
+def pos_refresh_loop():
+    """Every 2 s, refresh the positions of each broker that has a TP/SL-tracked position open (live webhooks and
+    manual orders). Runs outside _auto_lock, so a slow broker reply only delays this snapshot, never a TP/SL check."""
+    while True:
+        time.sleep(2)
+        try:
+            today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
+            need = {}
+            for h in load_hooks():
+                if h["rules"]["mode"] != "live":
+                    continue
+                hb = hook_broker(h)
+                if hb is not None and any(o.get("tpsl") for o in auto_state(today, h).get("opened", {}).values()):
+                    need[hb.name] = hb
+            if any(o.get("tpsl") for o in manual_state(today).get("opened", {}).values()):
+                need[_active.name] = _active
+            for b in need.values():
+                if time.time() < _refresh_next.get(b.name, 0):
+                    continue
+                try:
+                    with use_broker(b):
+                        code, pos = broker.positions()
+                    if code == 200 and isinstance(pos, list):
+                        _pos_cache[b.name] = {"ts": time.time(), "pos": pos}
+                        held = any(p.get("net_qty") for p in pos)
+                        _refresh_next[b.name] = time.time() + (0 if held else 13)  # nothing open: every 15 s is enough
+                except Exception as e:
+                    print("positions refresh error:", b.name, repr(e), flush=True)
+        except Exception as e:
+            print("positions refresh loop error:", repr(e), flush=True)
 
 
 def tpsl_scan(state, label, rules):
@@ -2079,14 +2153,14 @@ def tpsl_scan(state, label, rules):
     watch = {s: o for s, o in state.get("opened", {}).items() if o.get("tpsl")}
     if not watch or time.time() < _tpsl_idle_until.get(label, 0):
         return False
-    code, pos = broker.positions()
+    code, pos = _positions_cached()  # the background snapshot: the check itself makes no broker call
     if code != 200 or not isinstance(pos, list):
         return False
-    # nothing open to guard: look again in 30 s instead of every 3 s, so an idle account is not polled all night
+    # nothing open to guard: pause briefly
     live = any(p["symbol"] in watch and p["net_qty"] and p["product"] == watch[p["symbol"]]["tpsl"]["product"] for p in pos)
-    _tpsl_idle_until[label] = 0 if live else time.time() + 30
+    _tpsl_idle_until[label] = 0 if live else time.time() + 3  # the check no longer calls the broker, so a short pause is enough
     dirty = False
-    timeout = rules["exit_timeout"]  # 0 = never cancel
+    timeout = TPSL_EXIT_TIMEOUT  # its own, short: the webhook's exit_timeout is for entries and the square-off
     for p in pos:
         sym, o = p["symbol"], watch.get(p["symbol"])
         net = p["net_qty"]
@@ -2096,10 +2170,8 @@ def tpsl_scan(state, label, rules):
         if not o or not net or p["product"] != o["tpsl"]["product"]:
             continue
         w = o["tpsl"]
-        avg, px = p["avg_price"], p["last_price"]  # last_price: the broker's own live price, None if unknown
-        if px is None and p.get("exchange") == "NSE_FNO":  # an option position without a price from the broker: ask for its LTP
-            q = get_ltp(p["exchange"], p["security_id"])
-            px = q["price"] if q else None
+        # the live market-feed price first (fresh every tick); the broker's own price from the snapshot only as a fallback
+        avg, px = p["avg_price"], _feed_price(p) or p["last_price"]
         if avg <= 0 or px is None or px <= 0:
             continue
         long_ = net > 0
@@ -2124,9 +2196,22 @@ def tpsl_scan(state, label, rules):
         if not hit:
             continue
         if prev:  # one exit order in flight at a time; resend only if the previous one died
-            st = order_status(prev["order_id"])
-            if st is None or st in (*OPEN_STATUSES, "FILLED") or time.time() - prev["ts"] < 15:
+            if time.time() - prev["ts"] < TPSL_RETRY_WAIT:
                 continue
+            st = order_status(prev["order_id"])
+            if st is None or st in (*OPEN_STATUSES, "FILLED"):
+                continue
+        try:  # the snapshot can be a few seconds old: confirm the position is still open (and its size) before exiting
+            fc, fresh = broker.positions()
+        except requests.RequestException:
+            fc, fresh = 0, None
+        if fc == 200 and isinstance(fresh, list):
+            _pos_cache[broker.name] = {"ts": time.time(), "pos": fresh}
+            fp = next((x for x in fresh if x["symbol"] == sym and x["product"] == p["product"]), None)
+            if not fp or not fp["net_qty"] or (fp["net_qty"] > 0) != long_:
+                continue  # already closed (e.g. by hand): sending an exit now would open a new position
+            net = fp["net_qty"]
+        # (if the broker can't be reached, exit with the snapshot's quantity: protecting the position comes first)
         cid = uuid.uuid4().hex[:20]
         order = exit_order(rules, "SELL" if long_ else "BUY", p, abs(net), tick, cid)
         audit("auto_tpsl_submit", reason=hit, price=px, avg=avg, tp=tp_p, sl=sl_p, order=order)
@@ -2225,7 +2310,7 @@ def tpsl_check_manual(now):
 
 def tpsl_loop():
     while True:
-        time.sleep(3)
+        time.sleep(1)  # prices come from the live feed and positions from the background snapshot, so a check is cheap
         try:
             now = datetime.datetime.now(IST)  # no clock window: the watcher guards any open tracked position, whatever the hour
             for hook in load_hooks():
@@ -2350,7 +2435,8 @@ def _perf(with_paper=True):
                 code, body = broker.trades(first or today, today, page)
                 if code != 200 or not isinstance(body, list):
                     if page == 0:
-                        raise RuntimeError(f"trade history unavailable ({b.name}, {code})")
+                        why = body.get("error") if isinstance(body, dict) else None  # e.g. "Token expired, please renew"
+                        raise RuntimeError(why or f"trade history unavailable ({b.name}, {code})")
                     break
                 if not body:
                     break
@@ -2718,6 +2804,7 @@ if __name__ == "__main__":
     print(f"UI on {host}:{port}, {len(_scrips)} instruments", flush=True)
     threading.Thread(target=exit_loop, daemon=True).start()
     threading.Thread(target=tpsl_loop, daemon=True).start()
+    threading.Thread(target=pos_refresh_loop, daemon=True).start()
     from waitress import serve
 
     serve(app, host=host, port=port, threads=4,
